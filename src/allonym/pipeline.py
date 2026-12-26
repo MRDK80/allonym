@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from allonym.artifact_signing import (
+    SIGNED_DOCX_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
@@ -57,12 +58,19 @@ from allonym.detector import (
     private_value_findings,
     supplemental_masks,
 )
+from allonym.docx_document import (
+    DOCX_ARTIFACT_NAME,
+    DocxError,
+    docx_text_sha256,
+    verified_docx_bytes,
+)
 from allonym.financial import FINANCIAL_TYPES
 from allonym.financial_validation import FinancialValidation
 from allonym.json_document import DocumentError, JsonValue
 from allonym.json_prepare import (
     ProtectedContent,
     ProtectionError,
+    _matches_substitutions,
     protect_document,
 )
 from allonym.keystore import (
@@ -75,6 +83,7 @@ from allonym.models import (
     EntityType,
     InputError,
     ProcessingStatus,
+    TokenRecord,
 )
 from allonym.publish import publish_temp
 from allonym.routing import RoutingConfig
@@ -124,7 +133,7 @@ def _write_atomic(
     mode: int | None = None,
     *,
     overwrite: bool = True,
-) -> None:
+) -> os.stat_result:
     """Записать файл атомарно через временный файл в той же директории.
 
     При ``overwrite=False`` публикация no-clobber (#64, ADR-64):
@@ -145,9 +154,11 @@ def _write_atomic(
         with os.fdopen(fd, "wb") as stream:
             fd = -1
             stream.write(content_bytes)
+            identity = os.fstat(stream.fileno())
         if mode is not None:
             os.chmod(tmp_path, mode)
         publish_temp(tmp_path, path, overwrite=overwrite)
+        return identity
     except Exception:
         if fd != -1:
             try:
@@ -184,6 +195,7 @@ def prepare_pipeline(
     *,
     signing_profile_dir: Path | None = None,
     document_format: DocumentFormat = "text",
+    local_docx: bool = False,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -212,6 +224,14 @@ def prepare_pipeline(
         OSError:            Ошибка записи.
     """
     parsed: JsonValue = None
+    if local_docx:
+        overwrite = False
+        if document_format != "text":
+            raise InputError("DOCX preparation requires a paragraph projection.")
+        try:
+            docx_text_sha256(text)
+        except DocxError as exc:
+            raise InputError(str(exc)) from None
     if document_format != "text":
         try:
             parsed = parse_structured_source(text, document_format)
@@ -232,17 +252,12 @@ def prepare_pipeline(
     route_path = out_dir / "route.json"
     manifest_path = out_dir / "manifest.json"
 
+    docx_path = out_dir / DOCX_ARTIFACT_NAME
     if not overwrite:
-        existing = [
-            p
-            for p in (
-                prompt_path,
-                route_path,
-                manifest_path,
-                signature_path(route_path),
-            )
-            if os.path.lexists(p)
-        ]
+        paths = [prompt_path, route_path, manifest_path, signature_path(route_path)]
+        if local_docx:
+            paths.append(docx_path)
+        existing = [path for path in paths if os.path.lexists(path)]
 
         if existing:
             names = ", ".join(p.name for p in existing)
@@ -272,10 +287,19 @@ def prepare_pipeline(
         except DocumentError as exc:
             raise InputError(str(exc)) from None
     else:
-        text_result = _protect_text(text, detector_cfg, routing_cfg)
+        text_result = _protect_text(
+            text, detector_cfg, routing_cfg, local_docx=local_docx
+        )
         if isinstance(text_result, PipelineResult):
             return text_result
         content = text_result
+
+    docx_payload = None
+    if local_docx:
+        try:
+            docx_payload = _protected_docx(text, content)
+        except DocxError as exc:
+            return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
 
     token_records = content.records
     manifest_entries = build_manifest(token_records, content.originals, key)
@@ -316,19 +340,33 @@ def prepare_pipeline(
             route_data[digest_field] = hashlib.sha256(
                 content.text.encode("utf-8")
             ).hexdigest()
+    if docx_payload is not None:
+        route_data["format_version"] = SIGNED_DOCX_ROUTE_VERSION
+        route_data["document_format"] = "docx"
+        route_data["docx_text_sha256"] = docx_text_sha256(content.text)
     route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
     sidecar = sign_route(keys, route)
     # The route remains the completion marker. Publish only the owned snapshots.
-    for path, artifact in (
+    artifacts = [
         (manifest_path, manifest),
         (prompt_path, content.text.encode("utf-8")),
         (signature_path(route_path), sidecar),
-        (route_path, route),
-    ):
+    ]
+    if docx_payload is not None:
+        artifacts.append((docx_path, docx_payload))
+    artifacts.append((route_path, route))
+    published: list[tuple[Path, os.stat_result]] = []
+    for path, artifact in artifacts:
         try:
-            _write_atomic(path, artifact, overwrite=overwrite)
-        except FileExistsError:
-            return _collision_result(path)
+            identity = _write_atomic(path, artifact, overwrite=overwrite)
+            if local_docx:
+                published.append((path, identity))
+        except OSError as exc:
+            if local_docx:
+                _remove_owned_docx_artifacts(published)
+            if isinstance(exc, FileExistsError):
+                return _collision_result(path)
+            raise
 
     return PipelineResult(
         status=ProcessingStatus.OK,
@@ -338,6 +376,38 @@ def prepare_pipeline(
         manifest_path=manifest_path,
         token_count=token_count,
     )
+
+
+def _remove_owned_docx_artifacts(published: list[tuple[Path, os.stat_result]]) -> None:
+    """Best-effort rollback of this attempt without deleting conflicting files."""
+    for path, identity in reversed(published):
+        try:
+            if identity.st_ino and os.path.samestat(path.lstat(), identity):
+                path.unlink()
+        except OSError:
+            # The signed route remains the completion marker for the local set.
+            continue
+
+
+def _protected_docx(source: str, content: ProtectedContent) -> bytes:
+    records = sorted(content.records, key=lambda record: record.source_span or (0, 0))
+    if not _matches_substitutions(source, content.text, records):
+        raise DocxError("DOCX protection changed text outside approved substitutions.")
+    for record in records:
+        assert record.source_span is not None
+        if "\n" in source[slice(*record.source_span)]:
+            raise DocxError("A protected finding crosses a DOCX paragraph boundary.")
+    if any(content.text.count(char) != len(records) for char in "[]"):
+        raise DocxError("DOCX output contains an unbound token delimiter.")
+    # Require exact source values for this reversible format before encrypting them.
+    originals = [
+        source[slice(*record.source_span)]
+        for record in content.records
+        if record.source_span is not None
+    ]
+    if originals != content.originals:
+        raise DocxError("DOCX restoration values do not match approved substitutions.")
+    return verified_docx_bytes(content.text)
 
 
 def _replace_private_spans(
@@ -369,8 +439,36 @@ def _replace_private_spans(
     return merged
 
 
+def _docx_coverage(
+    text: str, required_spans: set[tuple[int, int]], token_records: list[TokenRecord]
+) -> bool:
+    coverage: list[tuple[int, int]] = []
+    spans = sorted(
+        record.source_span for record in token_records if record.source_span is not None
+    )
+    for start, end in spans:
+        if coverage and start <= coverage[-1][1]:
+            coverage[-1] = (coverage[-1][0], max(end, coverage[-1][1]))
+        else:
+            coverage.append((start, end))
+
+    current = 0
+    for start, end in sorted(required_spans):
+        while current < len(coverage) and coverage[current][1] <= start:
+            current += 1
+        if (
+            not 0 <= start < end <= len(text)
+            or text.find("\n", start, end) != -1
+            or current == len(coverage)
+            or not coverage[current][0] <= start < end <= coverage[current][1]
+        ):
+            return False
+    return True
+
+
 def _protect_text(
-    text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig
+    text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig,
+    *, local_docx: bool = False,
 ) -> ProtectedContent | PipelineResult:
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
@@ -380,7 +478,13 @@ def _protect_text(
     financial_overlap = None
     if detector_cfg.financial_identifiers:
         financial_validation = FinancialValidation.inspect(text)
-    if detector_cfg.financial_identifiers or has_private_document_context(text):
+    docx_spans: set[tuple[int, int]] = set()
+    if local_docx:
+        denied_types = frozenset(kind.value for kind in EntityType) - allowed_types
+        financial_overlap = FinancialOverlap(
+            blocked_types | denied_types, required_spans=docx_spans
+        )
+    elif detector_cfg.financial_identifiers or has_private_document_context(text):
         # Record blocked candidates before a whole DOCUMENT value can cover
         # them during overlap resolution.
         financial_overlap = FinancialOverlap(blocked_types)
@@ -584,6 +688,20 @@ def _protect_text(
             message=msg,
             findings_summary=findings_summary,
         )
+
+    if local_docx:
+        candidates = model_spans | supplemental.keys() | {
+            (entity.start, entity.end, entity.entity_type.value)
+            for entity in (*entities, *private_values)
+        }
+        docx_spans.update((start, end) for start, end, _ in candidates)
+        if any(label not in allowed_types for _, _, label in candidates) or not (
+            _docx_coverage(text, docx_spans, token_records)
+        ):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="A DOCX finding could not be fully protected.",
+            )
 
     # --- Манифест ---
     fp_to_value: dict[str, str] = {

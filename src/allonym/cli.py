@@ -39,6 +39,12 @@ from allonym.artifact_signing import (
     read_signed_route,
     signing_profile,
 )
+from allonym.docx_document import (
+    DocxError,
+    is_local_docx_output,
+    read_docx_response_text,
+    read_docx_text,
+)
 from allonym.input_parser import read_input, read_structured_input
 from allonym.json_document import DocumentError
 from allonym.keystore import KeyNotFoundError, KeystoreError, get_key
@@ -48,7 +54,7 @@ from allonym.models import (
     ProcessingStatus,
     RestoreStrictError,
 )
-from allonym.pipeline import PipelineResult, prepare_pipeline
+from allonym.pipeline import PipelineResult, _write_atomic, prepare_pipeline
 from allonym.routing import load_routing_config
 from allonym.signing_keys import SigningRegistryError
 from allonym.structured_document import (
@@ -371,6 +377,29 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     )
     image_parser.set_defaults(input_format="text")
 
+    docx_prepare = sub.add_parser(
+        "prepare-docx", help="Prepare protected text and a local minimal DOCX.",
+    )
+    docx_prepare.add_argument("file", metavar="FILE", help="Local minimal DOCX file.")
+    _add_prepare_paths(docx_prepare)
+    docx_restore = sub.add_parser(
+        "restore-docx",
+        help="Restore an unchanged protected projection to a local DOCX.",
+    )
+    docx_restore.add_argument(
+        "file", metavar="FILE", help="Local DOCX or text response.",
+    )
+    docx_restore.add_argument(
+        "--route", metavar="ROUTE_JSON", required=True, help="Signed DOCX route.",
+    )
+    docx_restore.add_argument(
+        "--out", metavar="FILE", required=True, help="New local .docx file.",
+    )
+    docx_restore.add_argument(
+        "--response-format", metavar="FORMAT", choices=("docx", "text"), default="docx",
+        help="Interpret the response as a minimal DOCX or the exact protected text.",
+    )
+
     # --- restore ---
     restore_parser = sub.add_parser(
         "restore",
@@ -418,7 +447,9 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
         ),
     )
 
-    for command in (prepare_parser, restore_parser, image_parser):
+    for command in (
+        prepare_parser, restore_parser, image_parser, docx_prepare, docx_restore
+    ):
         command.add_argument(
             "--signing-profile",
             metavar="DIRECTORY",
@@ -554,6 +585,53 @@ def _cmd_prepare_image(args: argparse.Namespace) -> int:
     return _prepare_document(args, text, "image", "text", private=True)
 
 
+def _cmd_prepare_docx(args: argparse.Namespace) -> int:
+    try:
+        text = read_docx_text(Path(args.file))
+    except DocxError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 3
+    return _prepare_document(
+        args, text, "docx", "text", private=True, local_docx=True
+    )
+
+
+def _cmd_restore_docx(args: argparse.Namespace) -> int:
+    from allonym.restore import RestoreError, restore_text
+
+    output = Path(args.out)
+    if not is_local_docx_output(output):
+        print("Error: DOCX output requires a .docx file path.", file=sys.stderr)
+        return 3
+    try:
+        path = Path(args.file)
+        text = (
+            read_docx_text(path)
+            if args.response_format == "docx"
+            else read_docx_response_text(path)
+        )
+        result = restore_text(
+            text, Path(args.route), signing_profile_dir=args.signing_profile,
+            local_docx=True,
+        )
+        if result.docx_bytes is None:
+            raise RestoreError("DOCX restore did not produce a document.")
+        _write_atomic(output, result.docx_bytes, overwrite=False)
+    except RestoreStrictError:
+        print(
+            "BLOCKED: DOCX response does not match the protected document.",
+            file=sys.stderr,
+        )
+        return 5
+    except (DocxError, RestoreError, InputError, OSError):
+        print("Error: DOCX restoration could not complete.", file=sys.stderr)
+        return 3
+    except Exception as exc:  # noqa: BLE001
+        return _report_exception(exc, _CONFIG_RULES + _KEYSTORE_RULES, private=True)
+    print("OK: Restored local DOCX.")
+    return 0
+
+
 def _prepare_document(
     args: argparse.Namespace,
     text: str,
@@ -561,6 +639,7 @@ def _prepare_document(
     document_format: DocumentFormat,
     *,
     private: bool = False,
+    local_docx: bool = False,
 ) -> int:
     routing_path = Path(args.routing) if args.routing else None
     try:
@@ -571,7 +650,10 @@ def _prepare_document(
     if args.out:
         routing_cfg.output_dir = args.out
     out_dir = Path(routing_cfg.output_dir)
-    overwrite: bool = args.overwrite or routing_cfg.overwrite
+    if local_docx and out_dir.as_posix().startswith("//"):
+        print("Error: DOCX output requires a local directory.", file=sys.stderr)
+        return 3
+    overwrite: bool = not local_docx and (args.overwrite or routing_cfg.overwrite)
 
     entities_config_path = Path(args.config) if args.config else None
 
@@ -600,6 +682,7 @@ def _prepare_document(
             entities_config_path=entities_config_path,
             signing_profile_dir=args.signing_profile,
             document_format=document_format,
+            local_docx=local_docx,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(
@@ -990,6 +1073,20 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
         exit_codes=(0, 1, 2, 3, 4),
         machine_error_codes=(),
     ),
+    "prepare-docx": _CommandFacts(
+        side_effects=(
+            "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
+        ),
+        exit_codes=(0, 1, 2, 3, 4),
+        machine_error_codes=(),
+    ),
+    "restore-docx": _CommandFacts(
+        side_effects=(
+            "reads_artifacts", "reads_input", "reads_keyring", "writes_output",
+        ),
+        exit_codes=(0, 1, 3, 4, 5),
+        machine_error_codes=(),
+    ),
     "restore": _CommandFacts(
         side_effects=(
             "reads_artifacts",
@@ -1209,9 +1306,10 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
     argv = sys.argv[1:]
     json_mode = bool(argv and argv[0] == "--json")
     parse_argv = argv[1:] if json_mode else argv
-    image_mode = bool(parse_argv and parse_argv[0] == "prepare-image")
+    command = parse_argv[0] if parse_argv else None
+    private_command = command in {"prepare-image", "prepare-docx", "restore-docx"}
     try:
-        if json_mode or image_mode:
+        if json_mode or private_command:
             with redirect_stderr(StringIO()):
                 args = parser.parse_args(parse_argv)
         else:
@@ -1225,8 +1323,11 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
                     "usage_error",
                     "Invalid command-line arguments.",
                 )
-            elif image_mode:
-                print("Invalid prepare-image arguments. See --help.", file=sys.stderr)
+            elif private_command:
+                print(
+                    f"Invalid {command} arguments. See --help.",
+                    file=sys.stderr,
+                )
             raise SystemExit(3) from None
         raise
     args.json = json_mode
@@ -1240,6 +1341,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_prepare(args)
     if args.command == "prepare-image":
         return _cmd_prepare_image(args)
+    if args.command == "prepare-docx":
+        return _cmd_prepare_docx(args)
+    if args.command == "restore-docx":
+        return _cmd_restore_docx(args)
     if args.command == "restore":
         return _cmd_restore(args)
     if args.command == "key":

@@ -29,6 +29,12 @@ from allonym import pipeline as _pipeline
 from allonym import restore as _restore
 from allonym import routing as _routing
 from allonym.artifact_signing import signing_profile
+from allonym.docx_document import (
+    DocxError,
+    is_local_docx_output,
+    read_docx_text,
+    verified_docx_bytes,
+)
 from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
@@ -325,6 +331,49 @@ class PrivacyGateway:
                 parse_structured_source(text, input_format)
             except DocumentError as exc:
                 raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
+        return self._prepare(text, input_format, correlation_id)
+
+    def prepare_docx(
+        self,
+        path: Path,
+        *,
+        output_path: Path,
+        correlation_id: str | None = None,
+    ) -> PreparedPayload:
+        """Create a protected local DOCX and return protected plain text for review."""
+        if not is_local_docx_output(output_path):
+            raise ConfigurationError("DOCX output requires a .docx file path.")
+        try:
+            text = read_docx_text(path)
+        except DocxError as exc:
+            raise DetectionError(str(exc), status="BLOCKED") from None
+        try:
+            prepared = self._prepare(text, "text", correlation_id, local_docx=True)
+        except DetectionError as exc:
+            raise DetectionError(
+                "DOCX preparation was refused.", status=exc.status
+            ) from None
+        except ConfigurationError:
+            raise ConfigurationError("DOCX preparation configuration failed.") from None
+        except KeyStoreError:
+            raise KeyStoreError("DOCX preparation could not access its keys.") from None
+        try:
+            _pipeline._write_atomic(
+                output_path, verified_docx_bytes(prepared.text), overwrite=False
+            )
+        except (OSError, DocxError):
+            self.discard(prepared.context)
+            raise ConfigurationError("Could not create the protected DOCX.") from None
+        return prepared
+
+    def _prepare(
+        self,
+        text: str,
+        input_format: DocumentFormat,
+        correlation_id: str | None,
+        *,
+        local_docx: bool = False,
+    ) -> PreparedPayload:
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
         workspace = self._create_workspace(handle)
@@ -348,6 +397,7 @@ class PrivacyGateway:
                 signing_profile_dir=self._config.signing_profile_dir,
                 entities_config_path=self._config.entities_config_path,
                 document_format=input_format,
+                local_docx=local_docx,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)
@@ -458,6 +508,38 @@ class PrivacyGateway:
             IntegrityError: Artifact validation failed; no plaintext returned.
             KeyStoreError: Key unavailable in the key store.
         """
+        return self._restore_response(
+            text, context, correlation_id, legacy_unsigned=legacy_unsigned
+        )
+
+    def restore_docx(
+        self,
+        response: str | Path,
+        *,
+        context: RestoreContext,
+        output_path: Path,
+        correlation_id: str | None = None,
+    ) -> RestoredPayload:
+        """Restore an unchanged DOCX or protected text projection to a local DOCX."""
+        if not is_local_docx_output(output_path):
+            raise ConfigurationError("DOCX output requires a .docx file path.")
+        try:
+            text = read_docx_text(response) if isinstance(response, Path) else response
+        except DocxError:
+            raise RestoreError("Invalid DOCX response.") from None
+        return self._restore_response(
+            text, context, correlation_id, docx_output=output_path
+        )
+
+    def _restore_response(
+        self,
+        text: str,
+        context: RestoreContext,
+        correlation_id: str | None,
+        *,
+        legacy_unsigned: bool = False,
+        docx_output: Path | None = None,
+    ) -> RestoredPayload:
         if not isinstance(legacy_unsigned, bool):
             raise ConfigurationError("Invalid archive mode.")
         if not legacy_unsigned and self._config.signing_profile_dir is None:
@@ -479,6 +561,7 @@ class PrivacyGateway:
                 strict=self._config.strict,
                 signing_profile_dir=self._config.signing_profile_dir,
                 legacy_unsigned=legacy_unsigned,
+                local_docx=docx_output is not None,
             )
         except _InternalStrictError as exc:
             raise StrictTokenError(
@@ -502,6 +585,14 @@ class PrivacyGateway:
         restored_text = result.restored_text
         if restored_text is None:
             raise RestoreError("Восстановление не вернуло результат.")
+
+        if docx_output is not None:
+            if result.docx_bytes is None:
+                raise RestoreError("DOCX restore did not produce a document.")
+            try:
+                _pipeline._write_atomic(docx_output, result.docx_bytes, overwrite=False)
+            except OSError:
+                raise RestoreError("Could not create the restored DOCX.") from None
 
         return RestoredPayload(
             text=restored_text,

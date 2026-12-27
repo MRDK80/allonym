@@ -3,15 +3,15 @@
 [English](INSTALLATION.md) | [Русский](INSTALLATION.ru.md)
 
 Translation of: INSTALLATION.md  
-Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
+Reviewed against commit: 76febc1530ceb07daa8244bffe37d3d94998aa07
 Translation status: current
 
 Поддерживаются Python 3.11 и 3.12 на Linux и Windows. Проверьте версию
 выбранного интерпретатора; `requires-python >=3.11` не расширяет tested matrix.
 Команды ниже устанавливают точную
-[альфа-версию Allonym `0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/)
+[бета-версию Allonym `0.7.0`](https://pypi.org/project/allonym/0.7.0/)
 из публичного индекса PyPI. Исходники закреплены тегом
-[`v0.6.0a1`](https://github.com/MRDK80/allonym/releases/tag/v0.6.0a1).
+[`v0.7.0`](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
 
 Для CLI выберите pipx: его отдельное окружение не делает Library API доступным
 вашему Python-проекту. Для Library API используйте отдельный venv с pip.
@@ -39,7 +39,7 @@ Python 3.11 вместо используемого по умолчанию 3.12
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.6.0a1"
+Source="allonym==0.7.0"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
@@ -63,7 +63,7 @@ Pgw="$PipxBin/pgw"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.6.0a1'
+$Source = 'allonym==0.7.0'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -99,7 +99,7 @@ metadata: ни у `allonym`, ни у `pgw` нет отдельного флаг�
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.6.0a1"
+Source="allonym==0.7.0"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install --index-url https://pypi.org/simple "$Source"
@@ -115,7 +115,7 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.6.0a1'
+$Source = 'allonym==0.7.0'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
@@ -210,9 +210,12 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - Unsupported Python: установите 3.11/3.12 и создайте новое окружение, не
   меняя системные пакеты. Причина missing-dependency FAILURE выясняется по
   состоянию выбранного окружения; не отключайте TLS или security controls.
-- Дополнение `dev` предназначено для разработки, `ocr` — для
-  [локальной проверки изображений](image-ocr.md).
-  NER/proxy/provider extras отсутствуют: см. [DEPENDENCIES](DEPENDENCIES.md).
+- Для [локального OCR изображений](image-ocr.md) и
+  [поддерживаемых PDF-сканов](ADR-620-local-pdf-scan-ocr.md) задайте
+  `Source` как `allonym[ocr]==0.7.0`, для
+  [локальной обработки цифровых PDF](LIBRARY_API.md#local-digital-pdf-input) — как
+  `allonym[pdf]==0.7.0`. Условия установки и инструменты разработки описаны
+  в [карте зависимостей](DEPENDENCIES.ru.md).
 
 После установки — [синтетический quickstart](../examples/01_quickstart.py)
 и [examples epic #96](https://github.com/MRDK80/allonym/issues/96).
@@ -222,7 +225,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 <!-- pgw-section: evidence -->
 ## Evidence
 
-Пин пакета указывает на опубликованную альфа-версию Allonym из #574. Installation smoke извлекает
+Пин пакета указывает на Allonym 0.7.0 Beta, проверенный в #628. Installation smoke извлекает
 эти именованные блоки и исполняет native bash/PowerShell в новых изолированных
 каталогах. Installer network разрешена; doctor использует принятую ограниченную
 read-only capability-проверку. Отдельный artifact smoke #112 проверяет wheel/sdist

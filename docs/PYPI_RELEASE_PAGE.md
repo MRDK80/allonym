@@ -8,7 +8,7 @@ procedure, not a second marketing body or evidence that a release is published.
 
 The README addresses individual users and small teams preparing text locally
 before a manual external-LLM handoff. It describes both CLI and Library API,
-actual Python support, the implemented `dev` extra and synthetic examples.
+actual Python support, optional extras and synthetic examples.
 Pseudonymization is reversible; detector false negatives, keyring assumptions and
 restored plaintext remain explicit before usage examples. Security guarantees
 are defined by the [technical security model](SECURITY.md).
@@ -20,7 +20,7 @@ retaining containment, private-file, symlink, encoding and anchor checks. It doe
 not establish remote availability or semantic translation equivalence. Other
 paired guides retain directory-relative links.
 
-The [first Allonym alpha](https://pypi.org/project/allonym/0.6.0a1/) is live.
+[Allonym 0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) is published.
 Keep the exact package version in README and INSTALLATION synchronized across
 both languages. Release-facing link changes go through the project's approved
 roadmap merge. A published PyPI page displays the description embedded in that

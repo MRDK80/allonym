@@ -3,7 +3,7 @@
 [English](DEPENDENCIES.md) | [Русский](DEPENDENCIES.ru.md)
 
 Translation of: DEPENDENCIES.md  
-Reviewed against commit: babdff181630867101e4e7e6707f64c8587fb1c2
+Reviewed against commit: 76febc1530ceb07daa8244bffe37d3d94998aa07
 Translation status: current
 
 Текущий состав установки закреплён в [pyproject.toml](../pyproject.toml).
@@ -19,6 +19,8 @@ Translation status: current
 | Runtime | `cryptography>=42` | Fernet-шифрование и проверка целостности в `crypto.py` |
 | Runtime | `keyring>=25` | Доступ к системному хранилищу через `keystore.py` |
 | Runtime | `PyYAML>=6` | Чтение конфигурации детектора и маршрутизации через `yaml.safe_load` |
+| Дополнение `ocr` | `Pillow==13.0.0` | Декодирование и нормализация изображений и поддерживаемых PDF-сканов для OCR |
+| Дополнение `pdf` | `Pillow==13.0.0`, `pypdfium2==5.13.0` | Локальное извлечение текста и отображение поддерживаемых цифровых PDF |
 | Build | `setuptools>=77.0.3`, `wheel` | Backend сборки wheel/sdist и license metadata |
 | Development, extra `dev` | `pytest>=8`, `pytest-cov>=5` | Тесты и измерение покрытия |
 | Development, extra `dev` | `ruff>=0.6`, `mypy>=1.11`, `types-PyYAML` | Линтинг и статическая типизация |
@@ -42,17 +44,15 @@ Exact CI проверяет Python 3.11 и 3.12 на Ubuntu и Windows; уста
 выше. При этих вызовах системный keyring backend не выбирается и операции
 с ключами не выполняются. Проверки границы запускаются в отдельном Python-процессе.
 
-Единственный объявленный extra — `dev`. Он устанавливает инструменты разработки
-и не добавляет продуктовых возможностей. Для NER, HTTP proxy, provider adapters
-или загрузки моделей продуктовых extras сейчас нет. Нет и публичного пути,
-который требовал бы установить такой extra при отсутствии optional package.
-
-Если появятся согласованные возможности NER или proxy, для них предполагаются
-имена `ner` и `proxy`. Они зарезервированы в этом плане, но не публикуются
-в metadata как пустые extras. Перед реализацией нужно определить capability,
-зависимости, lazy-import boundary и проверяемую ошибку при отсутствии extra
-в отдельном решении. Подключение provider SDK также требует определённого
-контракта конкретного адаптера. Имена extras не заменяют это решение.
+Дополнение `dev` устанавливает инструменты разработки. Дополнение `ocr`
+подключает Pillow для [локального OCR изображений](image-ocr.md) и
+[PDF-сканов](ADR-620-local-pdf-scan-ocr.md).
+Tesseract и языковые данные нужно установить отдельно. Дополнение `pdf`
+подключает Pillow и привязки PDFium для [локальной обработки цифровых PDF](LIBRARY_API.md#local-digital-pdf-input).
+Tk для окна сверки CLI устанавливается отдельно. Базовый импорт и справка
+не загружают опциональные модули. Для [локального NER](local-ner.md) оператор
+сам настраивает runtime и модель по [ADR-432](ADR-432-local-ner-integration.md).
+HTTP proxy и адаптеры провайдеров остаются отдельными решениями.
 
 Состав базовых зависимостей, публичные команды, исключения и security-гарантии
 этой фиксацией не изменяются. Требования безопасного keyring и граница доверия

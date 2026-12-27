@@ -15,7 +15,8 @@ does not configure that system service.
 | Runtime | `cryptography>=42` | Fernet encryption and integrity checks in `crypto.py` |
 | Runtime | `keyring>=25` | System key storage through `keystore.py` |
 | Runtime | `PyYAML>=6` | Detector/routing configuration through `yaml.safe_load` |
-| Optional, `ocr` | `Pillow==13.0.0` | Decode and normalize PNG/JPEG in a bounded subprocess |
+| Optional, `ocr` | `Pillow==13.0.0` | Decode and normalize images and accepted PDF scans for OCR |
+| Optional, `pdf` | `Pillow==13.0.0`, `pypdfium2==5.13.0` | Extract text and render accepted digital PDFs locally |
 | Build | `setuptools>=77.0.3`, `wheel` | wheel/sdist backend and license metadata |
 | Development, `dev` | `pytest>=8`, `pytest-cov>=5` | Tests and coverage |
 | Development, `dev` | `ruff>=0.6`, `mypy>=1.11`, `types-PyYAML` | Lint and static typing |
@@ -34,10 +35,12 @@ compatibility `requires-python >=3.11` does not expand that support list.
 
 Base imports and `allonym --help` use the runtime requirements above without selecting
 a system keyring backend or operating on keys. Subprocess tests enforce that
-boundary. The `dev` extra adds development tools. The `ocr` extra adds a pinned Pillow
-decoder for [local image OCR](image-ocr.md). It does not install Tesseract, the
-OCR language data, or Tk. Base text operations and help do not import Pillow
-or Tk. The [opt-in local NER](local-ner.md)
+boundary. The `dev` extra adds development tools. The `ocr` extra supplies
+Pillow for [local image OCR](image-ocr.md) and [PDF scan OCR](ADR-620-local-pdf-scan-ocr.md).
+Install Tesseract and its language data separately. The `pdf` extra supplies Pillow
+and PDFium bindings for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
+Neither extra installs Tk, which the CLI review window needs. Base imports
+and help do not load these optional modules. The [opt-in local NER](local-ner.md)
 uses an operator-provisioned local runtime and model bundle under
 [ADR-432](ADR-432-local-ner-integration.md). Its imports occur on the enabled
 path. HTTP proxy and provider adapters remain separate decisions.

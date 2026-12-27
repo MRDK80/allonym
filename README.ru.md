@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 13ab55262d7087c94be29d04347cf866b15f71f8
+Reviewed against commit: 7c4fdd9c5a5afb9616c118d11495c38d22aab434
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -26,7 +26,7 @@ Translation status: current
 
 Реализованы этапы Э1–Э8 и стабильный библиотечный API: локальная детекция,
 псевдонимизация, подготовка артефактов, независимая валидация, строгое
-восстановление ответа и управление ключом. Метаданные версии `0.6.0` указывают
+восстановление ответа и управление ключом. Метаданные опубликованной версии `0.7.0` указывают
 `Development Status :: 4 - Beta`. История изменений — в
 [`CHANGELOG.md`](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
@@ -60,10 +60,24 @@ Translation status: current
 навигация — [`docs/threat-model.md`](https://github.com/MRDK80/allonym/blob/main/docs/threat-model.md). Поддерживаемые
 сущности и ограничения детектора — [`docs/detection.md`](https://github.com/MRDK80/allonym/blob/main/docs/detection.md).
 
-Дополнение `ocr` включает локальную проверку изображений с отдельно настроенным
-Tesseract. Дополнение `dev` содержит инструменты разработки. См.
-[локальный OCR](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md) и
-[настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
+## Поддерживаемые форматы
+
+- Текст, JSON и YAML, а также строгое круговое восстановление поддерживаемых
+  таблиц CSV и TSV.
+- DOCX и XLSX в ограниченных профилях. Защищённые файлы остаются локально.
+  Перед отправкой модели проверьте защищённое текстовое представление.
+- PNG/JPEG и поддерживаемые одностраничные PDF-сканы. Дополнение `ocr`
+  устанавливает зависимости Python для локального OCR. Tesseract нужно
+  установить отдельно.
+- Поддерживаемые цифровые PDF через дополнение `pdf`.
+
+Для изображений и PDF сверяйте извлечённый текст локально. Наружу можно
+передавать только защищённый текст.
+
+См. [Library API и ограничения форматов](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
+[настройку OCR изображений](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
+[профиль PDF-сканов](https://github.com/MRDK80/allonym/blob/main/docs/ADR-620-local-pdf-scan-ocr.md)
+и [настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Требования
 
@@ -84,12 +98,12 @@ Backend выбирается средствами библиотеки `keyring`
 <!-- pgw-section: installation -->
 ## Установка
 
-Для CLI используйте pipx с Python 3.11 или 3.12. Первая альфа-версия Allonym
-[`0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/) доступна на PyPI.
+Для CLI используйте pipx с Python 3.11 или 3.12. Allonym
+[`0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/) доступен на PyPI.
 Если pipx уже установлен (Linux с доступным `python3.12`):
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.6.0a1"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.7.0"
 allonym --help
 allonym doctor
 ```
@@ -100,7 +114,7 @@ PowerShell команды без изменения shell profile, bootstrap pip
 через venv/pip, обновление, удаление и безопасную диагностику.
 
 Для разработки и quality gate используйте [CONTRIBUTING.md](https://github.com/MRDK80/allonym/blob/main/CONTRIBUTING.md).
-Карта зависимостей и дополнений `dev` и `ocr` — в
+Карта зависимостей и дополнений `dev`, `ocr` и `pdf` — в
 [DEPENDENCIES.md](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md). Продуктовых NER/proxy/provider extras нет.
 
 ## Первый запуск

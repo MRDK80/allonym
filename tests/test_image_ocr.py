@@ -105,15 +105,25 @@ def test_engine_pin_mismatch_blocks_before_new_process(
         start.assert_not_called()
 
 
+@pytest.mark.parametrize("default_workspace", (False, True))
 def test_library_reviews_actual_normalized_raster_and_restores(
-    local_image: Path, ocr_config: ImageOCRConfig, signing_profile: Path
+    local_image: Path, ocr_config: ImageOCRConfig, signing_profile: Path,
+    default_workspace: bool, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     image_module = pytest.importorskip("PIL.Image")
     workspace = local_image.parent / "workspace"
     workspace.mkdir()
+    if default_workspace:
+        monkeypatch.setattr("tempfile.tempdir", None)
+        for variable in ("TMPDIR", "TEMP", "TMP"):
+            monkeypatch.setenv(variable, str(workspace))
+        monkeypatch.setattr(
+            "tempfile.gettempdir",
+            lambda: pytest.fail("The OCR workspace must not probe tempfile defaults."),
+        )
     gateway = PrivacyGateway(
         GatewayConfig(
-            workspace_dir=workspace,
+            workspace_dir=None if default_workspace else workspace,
             signing_profile_dir=signing_profile,
         )
     )

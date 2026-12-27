@@ -54,7 +54,9 @@ def test_confirmed_scan_shows_exactly_the_raster_sent_to_ocr(
 ) -> None:
     seen: list[bytes] = []
 
-    def recognize(png: bytes, received_config: ImageOCRConfig) -> bytes:
+    def recognize(
+        png: bytes, received_config: ImageOCRConfig, temp_root: Path,
+    ) -> bytes:
         assert received_config is config
         seen.append(png)
         return _make_tsv()

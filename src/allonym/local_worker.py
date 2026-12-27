@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 from time import monotonic, sleep
 from typing import IO
@@ -80,14 +81,18 @@ def run_local_worker(
     limit: int,
     failure: str,
     workspace_prefix: str,
+    temp_root: Path | None = None,
 ) -> bytes:
     """Bound output and wall time, including a pipe left open after worker exit."""
     try:
         # A delete-on-close input file prevents producer/consumer pipe deadlock.
         with (
-            TemporaryFile() as input_file,
-            TemporaryDirectory(prefix=workspace_prefix) as cwd,
+            TemporaryFile(dir=temp_root) as input_file,
+            TemporaryDirectory(prefix=workspace_prefix, dir=temp_root) as cwd,
         ):
+            env = {**os.environ, "OMP_THREAD_LIMIT": "1"}
+            if temp_root is not None:
+                env.update(TMPDIR=cwd, TEMP=cwd, TMP=cwd)
             input_file.write(data)
             input_file.seek(0)
             with subprocess.Popen(
@@ -98,7 +103,7 @@ def run_local_worker(
                 bufsize=0,
                 cwd=cwd,
                 start_new_session=os.name == "posix",
-                env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                env=env,
             ) as process:
                 output = process.stdout
                 assert output is not None

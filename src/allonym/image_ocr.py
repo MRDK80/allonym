@@ -21,6 +21,7 @@ from allonym.image_intake import (
     ImageIntake,
     read_image_input,
 )
+from allonym.local_ocr_temp import OCRTempError, require_local_ocr_temp
 from allonym.local_worker import LocalWorkerError, run_local_worker
 
 _MAX_PNG = 40 * 1024 * 1024
@@ -112,19 +113,28 @@ def load_ocr_config(path: Path) -> ImageOCRConfig:
         raise ImageInputError("Invalid local OCR configuration.") from None
 
 
+def _image_temp_root() -> Path:
+    try:
+        return require_local_ocr_temp()
+    except OCRTempError as exc:
+        raise ImageInputError(str(exc)) from None
+
+
 def _run_worker(
-    argv: list[str], data: bytes, *, timeout: float, limit: int, failure: str
+    argv: list[str], data: bytes, *, timeout: float, limit: int, failure: str,
+    temp_root: Path | None = None,
 ) -> bytes:
     try:
         return run_local_worker(
             argv, data, timeout=timeout, limit=limit, failure=failure,
             workspace_prefix="allonym-image-worker-",
+            temp_root=temp_root if temp_root is not None else _image_temp_root(),
         )
     except LocalWorkerError:
         raise ImageInputError(failure) from None
 
 
-def _normalize(image: ImageIntake) -> bytes:
+def _normalize(image: ImageIntake, temp_root: Path) -> bytes:
     worker = Path(__file__).with_name("_image_decode.py")
     return _run_worker(
         [
@@ -140,6 +150,7 @@ def _normalize(image: ImageIntake) -> bytes:
         timeout=10,
         limit=_MAX_PNG,
         failure="Image decoding failed.",
+        temp_root=temp_root,
     )
 
 
@@ -156,10 +167,13 @@ def _read_pinned(path: Path, expected: str, limit: int) -> bytes:
     return data
 
 
-def _tesseract(png: bytes, config: ImageOCRConfig) -> bytes:
+def _tesseract(
+    png: bytes, config: ImageOCRConfig, temp_root: Path | None = None,
+) -> bytes:
+    temp_root = temp_root if temp_root is not None else _image_temp_root()
     _read_pinned(config.executable, config.executable_sha256, 64 * 1024 * 1024)
     try:
-        with TemporaryDirectory(prefix="allonym-models-") as work:
+        with TemporaryDirectory(prefix="allonym-models-", dir=temp_root) as work:
             for language, digest in (
                 ("eng", config.eng_sha256),
                 ("rus", config.rus_sha256),
@@ -189,6 +203,7 @@ def _tesseract(png: bytes, config: ImageOCRConfig) -> bytes:
                 timeout=15,
                 limit=_MAX_TSV,
                 failure="Local OCR failed.",
+                temp_root=temp_root,
             )
     except OSError:
         raise ImageInputError("Local OCR workspace is unavailable.") from None
@@ -262,9 +277,10 @@ def review_image(
     *,
     declared_format: ImageFormat | None = None,
 ) -> str:
+    temp_root = _image_temp_root()
     snapshot = read_image_input(path, declared_format=declared_format)
-    png = _normalize(snapshot)
-    text = _transcript(_tesseract(png, config))
+    png = _normalize(snapshot, temp_root)
+    text = _transcript(_tesseract(png, config, temp_root))
     try:
         confirmed = review(ImageReview(png, text))
     except Exception:

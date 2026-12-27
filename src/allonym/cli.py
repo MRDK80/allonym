@@ -391,6 +391,17 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     pdf_parser.add_argument("file", metavar="FILE", help="Local digital PDF file.")
     _add_prepare_paths(pdf_parser)
 
+    pdf_scan_parser = sub.add_parser(
+        "prepare-pdf-scan",
+        help="Review local PDF scan OCR and prepare protected text.",
+    )
+    pdf_scan_parser.add_argument("file", metavar="FILE", help="Local scanned PDF file.")
+    _add_prepare_paths(pdf_scan_parser)
+    pdf_scan_parser.add_argument(
+        "--ocr-config", required=True, metavar="FILE",
+        help="Pinned local OCR configuration.",
+    )
+
     docx_prepare = sub.add_parser(
         "prepare-docx", help="Prepare protected text and a local minimal DOCX.",
     )
@@ -485,7 +496,7 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     )
 
     for command in (
-        prepare_parser, restore_parser, image_parser, pdf_parser,
+        prepare_parser, restore_parser, image_parser, pdf_parser, pdf_scan_parser,
         docx_prepare, docx_restore,
         xlsx_prepare, xlsx_restore,
     ):
@@ -644,6 +655,36 @@ def _cmd_prepare_pdf(args: argparse.Namespace) -> int:
     )
 
 
+def _cmd_prepare_pdf_scan(args: argparse.Namespace) -> int:
+    from allonym.image_intake import ImageInputError
+    from allonym.image_ocr import load_ocr_config
+    from allonym.image_review_dialog import confirm_pdf_scan_review
+    from allonym.pdf_scan_ocr import (
+        PdfScanInputError,
+        is_local_scan_path,
+        review_pdf_scan,
+    )
+
+    paths = (
+        args.file, args.ocr_config, args.out, args.routing,
+        args.config, args.signing_profile,
+    )
+    if any(
+        path is not None and not is_local_scan_path(Path(path)) for path in paths
+    ):
+        print("Error: PDF scan preparation requires local paths.", file=sys.stderr)
+        return 3
+    try:
+        config = load_ocr_config(Path(args.ocr_config))
+        text = review_pdf_scan(Path(args.file), config, confirm_pdf_scan_review)
+    except (ImageInputError, PdfScanInputError) as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 3
+    return _prepare_document(
+        args, text, "local:pdf-scan", "text", private=True, local_pdf_scan=True,
+    )
+
+
 def _cmd_prepare_docx(args: argparse.Namespace) -> int:
     try:
         text = read_docx_text(Path(args.file))
@@ -759,6 +800,7 @@ def _prepare_document(
     local_docx: bool = False,
     local_xlsx: bool = False,
     local_pdf: bool = False,
+    local_pdf_scan: bool = False,
 ) -> int:
     routing_path = Path(args.routing) if args.routing else None
     try:
@@ -769,13 +811,19 @@ def _prepare_document(
     if args.out:
         routing_cfg.output_dir = args.out
     out_dir = Path(routing_cfg.output_dir)
-    local_artifacts = local_docx or local_xlsx or local_pdf
+    local_artifacts = local_docx or local_xlsx or local_pdf or local_pdf_scan
     if local_docx and out_dir.as_posix().startswith("//"):
         print("Error: DOCX output requires a local directory.", file=sys.stderr)
         return 3
     if local_xlsx and not is_local_xlsx_path(out_dir):
         print("Error: XLSX output requires a local directory.", file=sys.stderr)
         return 3
+    if local_pdf_scan:
+        from allonym.pdf_scan_ocr import is_local_scan_path
+
+        if not is_local_scan_path(out_dir):
+            print("Error: PDF scan output requires a local directory.", file=sys.stderr)
+            return 3
     if local_pdf and not is_local_document_path(out_dir):
         print("Error: PDF output requires a local directory.", file=sys.stderr)
         return 3
@@ -811,6 +859,7 @@ def _prepare_document(
             local_docx=local_docx,
             local_xlsx=local_xlsx,
             local_pdf=local_pdf,
+            local_pdf_scan=local_pdf_scan,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(
@@ -1213,6 +1262,13 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
         exit_codes=(0, 1, 2, 3, 4),
         machine_error_codes=(),
     ),
+    "prepare-pdf-scan": _CommandFacts(
+        side_effects=(
+            "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
+        ),
+        exit_codes=(0, 1, 2, 3, 4),
+        machine_error_codes=(),
+    ),
     "prepare-docx": _CommandFacts(
         side_effects=(
             "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
@@ -1463,7 +1519,7 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
     command = parse_argv[0] if parse_argv else None
     private_command = command in {
         "prepare-image", "prepare-docx", "restore-docx", "prepare-xlsx", "restore-xlsx",
-        "prepare-pdf",
+        "prepare-pdf", "prepare-pdf-scan",
     }
     try:
         if json_mode or private_command:
@@ -1500,6 +1556,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_prepare_image(args)
     if args.command == "prepare-pdf":
         return _cmd_prepare_pdf(args)
+    if args.command == "prepare-pdf-scan":
+        return _cmd_prepare_pdf_scan(args)
     if args.command == "prepare-docx":
         return _cmd_prepare_docx(args)
     if args.command == "restore-docx":

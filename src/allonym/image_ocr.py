@@ -194,8 +194,14 @@ def _tesseract(png: bytes, config: ImageOCRConfig) -> bytes:
         raise ImageInputError("Local OCR workspace is unavailable.") from None
 
 
-def _transcript(tsv: bytes) -> str:
+def _transcript(
+    tsv: bytes,
+    *,
+    raster_size: tuple[int, int] | None = None,
+    byte_limit: int = _MAX_TRANSCRIPT,
+) -> str:
     lines: dict[tuple[int, ...], list[str]] = {}
+    previous_line: tuple[int, ...] = ()
     try:
         rows = csv.reader(
             io.StringIO(tsv.decode("utf-8")), delimiter="\t", quoting=csv.QUOTE_NONE
@@ -206,6 +212,8 @@ def _transcript(tsv: bytes) -> str:
             if len(row) != len(_TSV_FIELDS) or row[0] not in ("1", "2", "3", "4", "5"):
                 raise ValueError
             if row[0] != "5":
+                if raster_size is not None and (row[1] != "1" or row[-1]):
+                    raise ValueError
                 continue
             word = row[-1].strip()
             confidence = Decimal(row[-2])
@@ -216,14 +224,35 @@ def _transcript(tsv: bytes) -> str:
             if any(not char.isprintable() for char in word):
                 raise ValueError
             line = tuple(int(value) for value in row[1:5])
+            if raster_size is not None:
+                _check_scan_word(row, line, raster_size)
+                ordinal = int(row[5])
+                if line < previous_line or ordinal != len(lines.get(line, ())) + 1:
+                    raise ValueError
+                previous_line = line
             lines.setdefault(line, []).append(word)
     except (ValueError, StopIteration, InvalidOperation, csv.Error):
         raise ImageInputError("Local OCR returned invalid output.") from None
 
     text = "\n".join(" ".join(words) for words in lines.values())
-    if not text or len(text.encode("utf-8")) > _MAX_TRANSCRIPT:
+    if not text or len(text.encode("utf-8")) > byte_limit:
         raise ImageInputError("OCR transcript is empty or exceeds the text limit.")
     return text
+
+
+def _check_scan_word(
+    row: list[str], line: tuple[int, ...], raster_size: tuple[int, int],
+) -> None:
+    page, block, paragraph, line_number = line
+    word, left, top, width, height = (int(value) for value in row[5:10])
+    image_width, image_height = raster_size
+    if (
+        page != 1
+        or min(block, paragraph, line_number, word, width, height) < 1
+        or not 0 <= left < left + width <= image_width
+        or not 0 <= top < top + height <= image_height
+    ):
+        raise ImageInputError("OCR contains an invalid word location.")
 
 
 def review_image(

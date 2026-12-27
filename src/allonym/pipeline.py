@@ -55,6 +55,7 @@ from allonym.detector import (
     detect_with_model_spans,
     has_conflicting_value_label,
     has_private_document_context,
+    is_ipv6_host,
     load_config,
     private_value_findings,
     supplemental_masks,
@@ -654,6 +655,12 @@ def _protect_text(
                 "Processing aborted (fail closed)."
             ),
             findings_summary=summary,
+        )
+
+    if any(is_ipv6_host(text, entity) for entity in entities):
+        return PipelineResult(
+            status=ProcessingStatus.BLOCKED,
+            message="Found an IPv6 host in input. Processing aborted (fail closed).",
         )
 
     # --- Блокировка по routing_cfg.block_unconditionally ---

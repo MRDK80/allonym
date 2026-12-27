@@ -54,8 +54,10 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
     assert selector["choices"] == ["csv", "json", "text", "tsv", "yaml"]
     assert selector["default"] is None
     prepare["arguments"].remove(selector)
-    # ADR-594 and ADR-595 add separate human-only commands.
-    for command_id in ("prepare-image", "prepare-docx", "restore-docx"):
+    # ADR-594, ADR-595 and ADR-599 add separate human-only commands.
+    for command_id in (
+        "prepare-image", "prepare-docx", "restore-docx", "prepare-xlsx", "restore-xlsx",
+    ):
         command = next(
             item for item in machine["commands"] if item["id"] == command_id
         )

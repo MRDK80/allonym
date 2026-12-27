@@ -15,7 +15,7 @@ on the local system.
 
 The local detection, pseudonymization, artifact preparation, independent
 validation, strict response restoration and key-management stages are implemented,
-along with a stable library API. The `0.6.0` source declares
+along with a stable library API. The published `0.7.0` release declares
 `Development Status :: 4 - Beta`. See the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
 This English entry point is part of an ongoing documentation migration. Linked
@@ -52,9 +52,19 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
 [threat-model overview](https://github.com/MRDK80/allonym/blob/main/docs/threat-model.md), and
 [supported entities and detection limits](https://github.com/MRDK80/allonym/blob/main/docs/detection.md).
 
-The optional `ocr` extra enables local image review with a separately provisioned
-Tesseract installation. The `dev` extra contains development tools. See
-[local image OCR](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md)
+## Supported inputs
+
+- Text, JSON and YAML, plus strict CSV and TSV round trips for supported tables.
+- DOCX and XLSX in narrow profiles. Protected files stay local. Review the
+  protected text projection before sending it to a model.
+- PNG/JPEG and supported single-page PDF scans via local Tesseract with the
+  `ocr` extra, and supported digital PDFs with the `pdf` extra. Both paths
+  require local review of the extracted text. Only protected text can be
+  handed off.
+
+See [Library API and format limits](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
+[local image OCR setup](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
+[PDF scan profile](https://github.com/MRDK80/allonym/blob/main/docs/ADR-620-local-pdf-scan-ocr.md)
 and [local NER setup](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Requirements
@@ -77,12 +87,12 @@ system backends before accessing keys. Allonym does not support a
 <!-- pgw-section: installation -->
 ## Installation
 
-For the CLI, use pipx with Python 3.11 or 3.12. The first Allonym alpha,
-[`0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/), is available on PyPI.
+For the CLI, use pipx with Python 3.11 or 3.12. Allonym
+[`0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/) is available on PyPI.
 If pipx is already installed, on Linux with `python3.12` available:
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.6.0a1"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.7.0"
 allonym --help
 allonym doctor
 ```
@@ -93,7 +103,7 @@ PowerShell commands without shell-profile changes, pipx bootstrap, library
 installation through venv/pip, updates, uninstalling and safe diagnostics.
 
 For development and quality gates, see [CONTRIBUTING.md](https://github.com/MRDK80/allonym/blob/main/CONTRIBUTING.md).
-The [dependency contract](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md) describes the `dev` and `ocr` extras.
+The [dependency contract](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md) describes the `dev`, `ocr` and `pdf` extras.
 There are no product NER, proxy or provider extras.
 
 ## First run

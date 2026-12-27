@@ -47,6 +47,7 @@ from allonym.image_intake import ImageFormat, ImageInputError
 from allonym.image_ocr import ImageOCRConfig, ImageReview, review_image
 from allonym.json_document import DocumentError
 from allonym.local_document import is_local_document_path
+from allonym.local_ocr_temp import OCRTempError, require_local_ocr_temp
 from allonym.models import ConfigurationError as _InternalConfigurationError
 from allonym.models import InputError as _InternalInputError
 from allonym.models import ProcessingStatus as _ProcessingStatus
@@ -293,10 +294,11 @@ class PrivacyGateway:
         """
         try:
             text = review_image(path, ocr, review, declared_format=declared_format)
-        except ImageInputError as exc:
+            temp_root = require_local_ocr_temp()
+        except (ImageInputError, OCRTempError) as exc:
             raise DetectionError(str(exc), status="BLOCKED") from None
         try:
-            return self.prepare(text, correlation_id=correlation_id)
+            return self._prepare(text, "text", correlation_id, temp_root=temp_root)
         except DetectionError as exc:
             raise DetectionError(
                 "Image transcript preparation was refused.", status=exc.status,
@@ -386,10 +388,14 @@ class PrivacyGateway:
             raise ConfigurationError("PDF scan preparation requires local paths.")
         try:
             text = review_pdf_scan(path, config, review)
-        except PdfScanInputError as exc:
+            temp_root = require_local_ocr_temp()
+        except (PdfScanInputError, OCRTempError) as exc:
             raise DetectionError(str(exc), status="BLOCKED") from None
         try:
-            return self._prepare(text, "text", correlation_id, local_pdf_scan=True)
+            return self._prepare(
+                text, "text", correlation_id,
+                local_pdf_scan=True, temp_root=temp_root,
+            )
         except DetectionError as exc:
             raise DetectionError(
                 "PDF scan transcript preparation was refused.", status=exc.status,
@@ -513,10 +519,11 @@ class PrivacyGateway:
         xlsx_output: Path | None = None,
         local_pdf: bool = False,
         local_pdf_scan: bool = False,
+        temp_root: Path | None = None,
     ) -> PreparedPayload:
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
-        workspace = self._create_workspace(handle)
+        workspace = self._create_workspace(handle, temp_root=temp_root)
 
         try:
             signing_profile(self._config.signing_profile_dir, workspace)
@@ -586,7 +593,10 @@ class PrivacyGateway:
                 "Не удалось прочитать защищённые артефакты."
             ) from exc
 
-        base_dir = _trust.resolve_trusted_base(self._config.workspace_dir)
+        configured_base = self._config.workspace_dir
+        base_dir = _trust.resolve_trusted_base(
+            configured_base if configured_base is not None else temp_root
+        )
         workspace_secret = _trust.new_workspace_secret()
         try:
             _trust.write_owner_marker(workspace, handle, workspace_secret)
@@ -844,8 +854,20 @@ class PrivacyGateway:
         возвращается, чтобы граница удаления привязала аутентичность
         контекста к закреплённой сущности, а не к пути.
         """
-        expected_base = _trust.resolve_trusted_base(self._config.workspace_dir)
-        if _trust.canonical_path(context._base_dir) != expected_base:
+        context_base = _trust.canonical_path(context._base_dir)
+        configured_base = self._config.workspace_dir
+        if configured_base is None:
+            # OCR derives its base without probing tempfile's defaults. Derive
+            # that base again from the environment, never from the context.
+            try:
+                ocr_base = require_local_ocr_temp()
+            except OCRTempError:
+                pass
+            else:
+                if context_base == ocr_base:
+                    configured_base = ocr_base
+        expected_base = _trust.resolve_trusted_base(configured_base)
+        if context_base != expected_base:
             raise RestoreError(
                 "Контекст восстановления не признан доверенным."
             )
@@ -896,12 +918,14 @@ class PrivacyGateway:
                 "Не удалось загрузить конфигурацию маршрутизации."
             ) from exc
 
-    def _create_workspace(self, handle: str) -> Path:
+    def _create_workspace(
+        self, handle: str, *, temp_root: Path | None = None,
+    ) -> Path:
         """Создать изолированный рабочий подкаталог для одной операции."""
         base = self._config.workspace_dir
         try:
             if base is None:
-                return Path(tempfile.mkdtemp(prefix="pgw-"))
+                return Path(tempfile.mkdtemp(prefix="pgw-", dir=temp_root))
             base.mkdir(parents=True, exist_ok=True)
             workspace = base / f"pgw-{handle}"
             workspace.mkdir(mode=_WORKSPACE_MODE)

@@ -15,6 +15,7 @@ from allonym.image_ocr import (
     _transcript,
 )
 from allonym.local_document import is_local_document_path, read_local_document
+from allonym.local_ocr_temp import OCRTempError, require_local_ocr_temp
 from allonym.local_worker import LocalWorkerError, run_local_worker
 
 _MAX_PDF_BYTES = 10 * 1024 * 1024
@@ -51,7 +52,7 @@ def _read_scan(path: Path) -> bytes:
     return read_local_document(path, _MAX_PDF_BYTES, "PDF scan", PdfScanInputError)
 
 
-def _decode_scan(data: bytes) -> bytes:
+def _decode_scan(data: bytes, temp_root: Path) -> bytes:
     try:
         return run_local_worker(
             [sys.executable, "-B", "-E", "-P", "-m", "allonym._pdf_scan_decode"],
@@ -60,6 +61,7 @@ def _decode_scan(data: bytes) -> bytes:
             limit=_MAX_PNG,
             failure="PDF scan validation or local decoding failed.",
             workspace_prefix="allonym-pdf-scan-worker-",
+            temp_root=temp_root,
         )
     except LocalWorkerError:
         raise PdfScanInputError(
@@ -82,14 +84,18 @@ def review_pdf_scan(
     if not all(map(is_local_scan_path, paths)):
         raise PdfScanInputError("PDF scan OCR requires local paths.")
 
+    try:
+        temp_root = require_local_ocr_temp()
+    except OCRTempError as exc:
+        raise PdfScanInputError(str(exc)) from None
     snapshot = _read_scan(path)
-    png = _decode_scan(snapshot)
+    png = _decode_scan(snapshot, temp_root)
     if not png.startswith(_PNG_SIGNATURE):
         raise PdfScanInputError("PDF scan preview is invalid.")
     try:
         raster_size = _png_dimensions(png)
         transcript = _transcript(
-            _tesseract(png, config),
+            _tesseract(png, config, temp_root),
             raster_size=raster_size,
             byte_limit=_MAX_SCAN_TRANSCRIPT,
         )

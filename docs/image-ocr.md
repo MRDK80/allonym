@@ -20,6 +20,10 @@ system loader environment. Use the native binary without a wrapper that starts
 descendants. The application does not configure an OS network sandbox for that
 executable. Pillow is pinned by the extra.
 
+On Linux and Windows, use a verified local temporary directory. When
+`TMPDIR`, `TEMP` or `TMP` points to remote or unverified storage, Allonym
+refuses before decoding or OCR. See [ADR-629](ADR-629-local-ocr-temp.md).
+
 ```bash
 python -m pip install 'allonym[ocr]'
 ```

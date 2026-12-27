@@ -52,6 +52,13 @@ from allonym.models import ProcessingStatus as _ProcessingStatus
 from allonym.models import RestoreStrictError as _InternalStrictError
 from allonym.signing_keys import SigningRegistryError
 from allonym.structured_document import DocumentFormat, parse_structured_source
+from allonym.xlsx_document import (
+    XlsxError,
+    is_local_xlsx_output,
+    is_local_xlsx_path,
+    read_xlsx_projection,
+    verified_xlsx_bytes,
+)
 
 __all__ = [
     "CONTEXT_FORMAT_VERSION",
@@ -366,6 +373,43 @@ class PrivacyGateway:
             raise ConfigurationError("Could not create the protected DOCX.") from None
         return prepared
 
+    def prepare_xlsx(
+        self,
+        path: Path,
+        *,
+        output_path: Path,
+        correlation_id: str | None = None,
+    ) -> PreparedPayload:
+        """Create a protected local XLSX and return protected JSON for review."""
+        if not is_local_xlsx_output(output_path):
+            raise ConfigurationError("XLSX output requires a local .xlsx file path.")
+        paths = (
+            self._config.routing_config_path,
+            self._config.entities_config_path,
+            self._config.workspace_dir,
+            self._config.signing_profile_dir,
+        )
+        if any(path is not None and not is_local_xlsx_path(path) for path in paths):
+            raise ConfigurationError("XLSX preparation requires local paths.")
+        try:
+            projection = read_xlsx_projection(path)
+        except XlsxError:
+            raise DetectionError(
+                "Invalid local XLSX input.", status="BLOCKED",
+            ) from None
+        try:
+            return self._prepare(
+                projection, "text", correlation_id, xlsx_output=output_path,
+            )
+        except DetectionError as exc:
+            raise DetectionError(
+                "XLSX preparation was refused.", status=exc.status
+            ) from None
+        except ConfigurationError:
+            raise ConfigurationError("XLSX preparation configuration failed.") from None
+        except KeyStoreError:
+            raise KeyStoreError("XLSX preparation could not access its keys.") from None
+
     def _prepare(
         self,
         text: str,
@@ -373,6 +417,7 @@ class PrivacyGateway:
         correlation_id: str | None,
         *,
         local_docx: bool = False,
+        xlsx_output: Path | None = None,
     ) -> PreparedPayload:
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
@@ -398,6 +443,7 @@ class PrivacyGateway:
                 entities_config_path=self._config.entities_config_path,
                 document_format=input_format,
                 local_docx=local_docx,
+                local_xlsx=xlsx_output is not None,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)
@@ -472,6 +518,16 @@ class PrivacyGateway:
                 unsigned._payload(), workspace_secret
             ),
         )
+        if xlsx_output is not None:
+            try:
+                _pipeline._write_atomic(
+                    xlsx_output, verified_xlsx_bytes(protected_text), overwrite=False,
+                )
+            except (OSError, XlsxError):
+                self._remove_workspace(workspace)
+                raise ConfigurationError(
+                    "Could not create the protected XLSX.",
+                ) from None
         return PreparedPayload(
             text=protected_text,
             context=context,
@@ -531,6 +587,37 @@ class PrivacyGateway:
             text, context, correlation_id, docx_output=output_path
         )
 
+    def restore_xlsx(
+        self,
+        response: str | Path,
+        *,
+        context: RestoreContext,
+        output_path: Path,
+        correlation_id: str | None = None,
+    ) -> RestoredPayload:
+        """Restore an unchanged minimal XLSX or protected JSON to a local XLSX."""
+        if not is_local_xlsx_output(output_path):
+            raise ConfigurationError("XLSX output requires a local .xlsx file path.")
+        profile_dir = self._config.signing_profile_dir
+        if not is_local_xlsx_path(context._route_path) or (
+            profile_dir is not None and not is_local_xlsx_path(profile_dir)
+        ):
+            raise ConfigurationError("XLSX restoration requires local paths.")
+        try:
+            projection = (
+                read_xlsx_projection(response)
+                if isinstance(response, Path)
+                else response
+            )
+        except XlsxError:
+            raise RestoreError("Invalid XLSX response.") from None
+        try:
+            return self._restore_response(
+                projection, context, correlation_id, xlsx_output=output_path
+            )
+        except (ConfigurationError, IntegrityError, KeyStoreError, RestoreError) as exc:
+            raise exc from None
+
     def _restore_response(
         self,
         text: str,
@@ -539,6 +626,7 @@ class PrivacyGateway:
         *,
         legacy_unsigned: bool = False,
         docx_output: Path | None = None,
+        xlsx_output: Path | None = None,
     ) -> RestoredPayload:
         if not isinstance(legacy_unsigned, bool):
             raise ConfigurationError("Invalid archive mode.")
@@ -562,6 +650,7 @@ class PrivacyGateway:
                 signing_profile_dir=self._config.signing_profile_dir,
                 legacy_unsigned=legacy_unsigned,
                 local_docx=docx_output is not None,
+                local_xlsx=xlsx_output is not None,
             )
         except _InternalStrictError as exc:
             raise StrictTokenError(
@@ -593,6 +682,14 @@ class PrivacyGateway:
                 _pipeline._write_atomic(docx_output, result.docx_bytes, overwrite=False)
             except OSError:
                 raise RestoreError("Could not create the restored DOCX.") from None
+
+        if xlsx_output is not None:
+            if result.xlsx_bytes is None:
+                raise RestoreError("XLSX restore did not produce a workbook.")
+            try:
+                _pipeline._write_atomic(xlsx_output, result.xlsx_bytes, overwrite=False)
+            except OSError:
+                raise RestoreError("Could not create the restored XLSX.") from None
 
         return RestoredPayload(
             text=restored_text,

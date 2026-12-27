@@ -40,6 +40,7 @@ from typing import Any
 from allonym.artifact_signing import (
     SIGNED_DOCX_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
+    SIGNED_XLSX_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
     sign_route,
@@ -90,6 +91,13 @@ from allonym.routing import RoutingConfig
 from allonym.structured_document import DocumentFormat, parse_structured_source
 from allonym.tokenizer import PerDocumentStrategy, tokenize
 from allonym.validator import validate
+from allonym.xlsx_document import (
+    XLSX_ARTIFACT_NAME,
+    XlsxError,
+    parse_xlsx_projection,
+    serialize_xlsx_projection,
+    verified_xlsx_bytes,
+)
 
 
 @dataclass
@@ -196,6 +204,7 @@ def prepare_pipeline(
     signing_profile_dir: Path | None = None,
     document_format: DocumentFormat = "text",
     local_docx: bool = False,
+    local_xlsx: bool = False,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -224,6 +233,16 @@ def prepare_pipeline(
         OSError:            Ошибка записи.
     """
     parsed: JsonValue = None
+    xlsx_cells = None
+    if local_xlsx:
+        if local_docx or document_format != "text":
+            raise InputError("XLSX preparation requires a cell projection.")
+        overwrite = False
+        source_ref = "local:xlsx"
+        try:
+            xlsx_cells = parse_xlsx_projection(text)
+        except XlsxError as exc:
+            raise InputError(str(exc)) from None
     if local_docx:
         overwrite = False
         if document_format != "text":
@@ -253,13 +272,21 @@ def prepare_pipeline(
     manifest_path = out_dir / "manifest.json"
 
     docx_path = out_dir / DOCX_ARTIFACT_NAME
+    xlsx_path = out_dir / XLSX_ARTIFACT_NAME
     if not overwrite:
         paths = [prompt_path, route_path, manifest_path, signature_path(route_path)]
         if local_docx:
             paths.append(docx_path)
+        if local_xlsx:
+            paths.append(xlsx_path)
         existing = [path for path in paths if os.path.lexists(path)]
 
         if existing:
+            if local_xlsx:
+                return PipelineResult(
+                    status=ProcessingStatus.BLOCKED,
+                    message="XLSX preparation artifacts already exist.",
+                )
             names = ", ".join(p.name for p in existing)
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
@@ -277,7 +304,15 @@ def prepare_pipeline(
     except ConfigurationError:
         raise
 
-    if document_format != "text":
+    xlsx_payload = None
+    if xlsx_cells is not None:
+        try:
+            content, xlsx_payload = _protected_xlsx(
+                xlsx_cells, detector_cfg, routing_cfg,
+            )
+        except XlsxError as exc:
+            return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
+    elif document_format != "text":
         try:
             content = protect_document(
                 parsed, detector_cfg, routing_cfg, document_format
@@ -344,6 +379,12 @@ def prepare_pipeline(
         route_data["format_version"] = SIGNED_DOCX_ROUTE_VERSION
         route_data["document_format"] = "docx"
         route_data["docx_text_sha256"] = docx_text_sha256(content.text)
+    if xlsx_payload is not None:
+        route_data["format_version"] = SIGNED_XLSX_ROUTE_VERSION
+        route_data["document_format"] = "xlsx"
+        route_data["xlsx_projection_sha256"] = hashlib.sha256(
+            content.text.encode("utf-8")
+        ).hexdigest()
     route = json.dumps(route_data, ensure_ascii=False, indent=2).encode("utf-8")
     sidecar = sign_route(keys, route)
     # The route remains the completion marker. Publish only the owned snapshots.
@@ -354,16 +395,18 @@ def prepare_pipeline(
     ]
     if docx_payload is not None:
         artifacts.append((docx_path, docx_payload))
+    if xlsx_payload is not None:
+        artifacts.append((xlsx_path, xlsx_payload))
     artifacts.append((route_path, route))
     published: list[tuple[Path, os.stat_result]] = []
     for path, artifact in artifacts:
         try:
             identity = _write_atomic(path, artifact, overwrite=overwrite)
-            if local_docx:
+            if local_docx or local_xlsx:
                 published.append((path, identity))
         except OSError as exc:
-            if local_docx:
-                _remove_owned_docx_artifacts(published)
+            if local_docx or local_xlsx:
+                _remove_owned_document_artifacts(published)
             if isinstance(exc, FileExistsError):
                 return _collision_result(path)
             raise
@@ -378,7 +421,9 @@ def prepare_pipeline(
     )
 
 
-def _remove_owned_docx_artifacts(published: list[tuple[Path, os.stat_result]]) -> None:
+def _remove_owned_document_artifacts(
+    published: list[tuple[Path, os.stat_result]],
+) -> None:
     """Best-effort rollback of this attempt without deleting conflicting files."""
     for path, identity in reversed(published):
         try:
@@ -387,6 +432,56 @@ def _remove_owned_docx_artifacts(published: list[tuple[Path, os.stat_result]]) -
         except OSError:
             # The signed route remains the completion marker for the local set.
             continue
+
+
+def _protected_xlsx(
+    cells: list[tuple[str, str]], detector: DetectorConfig, routing: RoutingConfig,
+) -> tuple[ProtectedContent, bytes]:
+    values = [value for _, value in cells]
+    source = "\n".join(values)
+    protected = _protect_text(source, detector, routing, local_xlsx=True)
+    if isinstance(protected, PipelineResult):
+        raise XlsxError("XLSX cell protection was refused.")
+    records = sorted(protected.records, key=lambda record: record.source_span or (0, 0))
+    if not _matches_substitutions(source, protected.text, records):
+        raise XlsxError("XLSX values changed outside approved substitutions.")
+    originals = [
+        source[slice(*record.source_span)]
+        for record in protected.records if record.source_span is not None
+    ]
+    if originals != protected.originals or any("\n" in value for value in originals):
+        raise XlsxError("An XLSX substitution did not match its original cell.")
+    if any(protected.text.count(char) != len(records) for char in "[]"):
+        raise XlsxError("XLSX output contains an unbound token delimiter.")
+
+    # Verify both the complete stream and each value in its own cell context.
+    local_spans: set[tuple[int, int]] = set()
+    offset = 0
+    protected_values = protected.text.split("\n")
+    for value, exported in zip(values, protected_values, strict=True):
+        if value.strip():
+            checked = _protect_text(value, detector, routing, local_xlsx=True)
+            if isinstance(checked, PipelineResult):
+                raise XlsxError("XLSX cell could not be verified.")
+            for record in checked.records:
+                assert record.source_span is not None
+                start, end = record.source_span
+                local_spans.add((offset + start, offset + end))
+        validation = validate(
+            exported, financial_identifiers=detector.financial_identifiers,
+        )
+        if validation.status != ProcessingStatus.OK:
+            raise XlsxError("XLSX protected cell did not pass validation.")
+        offset += len(value) + 1
+    if not _line_coverage(source, local_spans, records):
+        raise XlsxError("An XLSX cell finding was not fully protected.")
+    projection = serialize_xlsx_projection([
+        (address, value)
+        for (address, _), value in zip(cells, protected_values, strict=True)
+    ])
+    workbook = verified_xlsx_bytes(projection)
+    protected.text = projection
+    return protected, workbook
 
 
 def _protected_docx(source: str, content: ProtectedContent) -> bytes:
@@ -439,7 +534,7 @@ def _replace_private_spans(
     return merged
 
 
-def _docx_coverage(
+def _line_coverage(
     text: str, required_spans: set[tuple[int, int]], token_records: list[TokenRecord]
 ) -> bool:
     coverage: list[tuple[int, int]] = []
@@ -468,7 +563,7 @@ def _docx_coverage(
 
 def _protect_text(
     text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig,
-    *, local_docx: bool = False,
+    *, local_docx: bool = False, local_xlsx: bool = False,
 ) -> ProtectedContent | PipelineResult:
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
@@ -478,11 +573,11 @@ def _protect_text(
     financial_overlap = None
     if detector_cfg.financial_identifiers:
         financial_validation = FinancialValidation.inspect(text)
-    docx_spans: set[tuple[int, int]] = set()
-    if local_docx:
+    line_spans: set[tuple[int, int]] = set()
+    if local_docx or local_xlsx:
         denied_types = frozenset(kind.value for kind in EntityType) - allowed_types
         financial_overlap = FinancialOverlap(
-            blocked_types | denied_types, required_spans=docx_spans
+            blocked_types | denied_types, required_spans=line_spans
         )
     elif detector_cfg.financial_identifiers or has_private_document_context(text):
         # Record blocked candidates before a whole DOCUMENT value can cover
@@ -689,18 +784,21 @@ def _protect_text(
             findings_summary=findings_summary,
         )
 
-    if local_docx:
+    if local_docx or local_xlsx:
         candidates = model_spans | supplemental.keys() | {
             (entity.start, entity.end, entity.entity_type.value)
             for entity in (*entities, *private_values)
         }
-        docx_spans.update((start, end) for start, end, _ in candidates)
+        line_spans.update((start, end) for start, end, _ in candidates)
         if any(label not in allowed_types for _, _, label in candidates) or not (
-            _docx_coverage(text, docx_spans, token_records)
+            _line_coverage(text, line_spans, token_records)
         ):
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
-                message="A DOCX finding could not be fully protected.",
+                message=(
+                    "An XLSX finding could not be fully protected."
+                    if local_xlsx else "A DOCX finding could not be fully protected."
+                ),
             )
 
     # --- Манифест ---

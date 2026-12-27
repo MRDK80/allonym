@@ -124,6 +124,32 @@ output files are created without replacing existing paths.
 The CLI exposes the equivalent human-only `prepare-docx` and `restore-docx`
 commands. A local plain-text response file can be selected explicitly on restore.
 
+## Minimal local XLSX
+
+Call `PrivacyGateway.prepare_xlsx(path, output_path=protected_path)` for the
+[ADR-599 profile](ADR-599-local-xlsx.md). It accepts a single visible
+`Sheet1` with plain text cells and writes a new protected XLSX. Review the
+entire `PreparedPayload.text` projection before handing it to a provider. The
+projection is JSON containing cell coordinates and protected strings. The
+workbook and the restore context stay local.
+
+Call `restore_xlsx(response, context=prepared.context, output_path=restored_path)`
+with a local minimal workbook (`Path`) or its protected JSON projection
+(`str`). The signed route refuses edited coordinates or values before reading
+the manifest. The returned `RestoredPayload.text` is the restored JSON
+projection and contains sensitive values. Keep it and the restored workbook
+local. Both methods require a local `.xlsx` destination and refuse to replace
+an existing file. Use trusted local filesystems for the input, outputs and
+configuration. Direct network and device paths are refused. Keep mapped
+drives, filesystem mounts and path aliases under local operator control.
+
+The equivalent human-only CLI commands are `prepare-xlsx` and `restore-xlsx`.
+Prepare writes the protected JSON to `prompt.txt` and the local workbook to
+`protected.xlsx`. On restore, use `--response-format json` for a file
+containing the protected projection. Opening a workbook for review and
+saving it in a spreadsheet application are separate operations. The
+application may add XLSX parts outside the accepted profile when saving.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

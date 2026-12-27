@@ -48,6 +48,7 @@ from pathlib import Path
 from allonym.artifact_signing import (
     SIGNED_DOCX_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
+    SIGNED_XLSX_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
     ArtifactIntegrityError,
@@ -84,6 +85,14 @@ from allonym.structured_document import (
     parse_structured,
     serialize_structured,
 )
+from allonym.xlsx_document import (
+    MAX_XLSX_TEXT_BYTES,
+    XlsxError,
+    parse_xlsx_projection,
+    serialize_xlsx_projection,
+    verified_xlsx_bytes,
+    xlsx_projection_sha256,
+)
 
 _TOKEN_CANDIDATE_RE = re.compile(r"\[([^\[\]\n]+)\]")
 _LOC_TOKEN_RE = re.compile(r"\[LOC_[1-9][0-9]*\]")
@@ -106,6 +115,7 @@ class RestoreResult:
     _structured_anomaly_counts: tuple[int, int] | None = field(default=None, repr=False)
     document_format: StructuredFormat | None = field(default=None, repr=False)
     docx_bytes: bytes | None = field(default=None, repr=False)
+    xlsx_bytes: bytes | None = field(default=None, repr=False)
 
     @property
     def tokens_expected_count(self) -> int:
@@ -320,6 +330,7 @@ def restore_text(
     response_had_bom: bool = False,
     response_format: StructuredFormat | None = None,
     local_docx: bool = False,
+    local_xlsx: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
 
@@ -330,6 +341,9 @@ def restore_text(
     result = RestoreResult(strict=strict)
 
     table: JsonValue = None
+    xlsx_cells = None
+    if local_xlsx and (local_docx or legacy_unsigned or response_format is not None):
+        raise InputError("XLSX restore requires a signed XLSX route.")
     if legacy_unsigned and local_docx:
         raise InputError("DOCX restore requires a signed DOCX route.")
     if legacy_unsigned:
@@ -355,6 +369,17 @@ def restore_text(
     else:
         keys_profile = signing_profile(signing_profile_dir, route_path.parent)
         route_data = read_signed_route(keys_profile, route_path)
+        xlsx_route = route_data["format_version"] == SIGNED_XLSX_ROUTE_VERSION
+        if xlsx_route != local_xlsx:
+            raise InputError("Use XLSX restore with the matching signed XLSX route.")
+        if local_xlsx:
+            try:
+                xlsx_cells = parse_xlsx_projection(llm_response)
+                digest = xlsx_projection_sha256(xlsx_cells)
+            except XlsxError as exc:
+                raise RestoreError(str(exc)) from None
+            if response_had_bom or digest != route_data["xlsx_projection_sha256"]:
+                raise RestoreStrictError("XLSX response changed the signed cells.")
         docx_route = route_data["format_version"] == SIGNED_DOCX_ROUTE_VERSION
         if docx_route != local_docx or (local_docx and response_format is not None):
             raise InputError("Use DOCX restore with the matching signed DOCX route.")
@@ -420,7 +445,9 @@ def restore_text(
 
     # Перебираем все ключи до первого успешного (ADR-23).
     signed_route = (
-        route_version in (SIGNED_ROUTE_VERSION, SIGNED_DOCX_ROUTE_VERSION)
+        route_version in (
+            SIGNED_ROUTE_VERSION, SIGNED_DOCX_ROUTE_VERSION, SIGNED_XLSX_ROUTE_VERSION,
+        )
         or document_format is not None
     )
     loc_required = route_version == LOC_ROUTE_FORMAT_VERSION
@@ -467,8 +494,12 @@ def restore_text(
             llm_response, value_map, result, document_format, table
         )
 
-    # --- 5. Классифицировать токены и применить подстановку ---
-    known, unknown, malformed = _classify_candidates(llm_response, manifest_tokens)
+    # Classify only cell values, never the JSON syntax of the projection.
+    response_text = (
+        "\n".join(value for _, value in xlsx_cells)
+        if xlsx_cells is not None else llm_response
+    )
+    known, unknown, malformed = _classify_candidates(response_text, manifest_tokens)
 
     for token, positions in known.items():
         if len(positions) > 1:
@@ -479,12 +510,34 @@ def restore_text(
     result.tokens_unknown = unknown
     result.tokens_malformed = malformed
 
+    if xlsx_cells is not None:
+        if unknown or malformed or result.tokens_missing:
+            raise RestoreStrictError(
+                "XLSX response does not match the manifest tokens."
+            )
+        restored = _restore_line_projection(
+            response_text, known, value_map,
+            label="XLSX", limit=MAX_XLSX_TEXT_BYTES + len(xlsx_cells) - 1,
+        )
+        try:
+            values = restored.split("\n")
+            result.restored_text = serialize_xlsx_projection([
+                (address, value)
+                for (address, _), value in zip(xlsx_cells, values, strict=True)
+            ])
+            result.xlsx_bytes = verified_xlsx_bytes(result.restored_text)
+        except XlsxError as exc:
+            raise RestoreError(str(exc)) from None
+        return result
+
     if local_docx:
         if unknown or malformed or result.tokens_missing:
             raise RestoreStrictError(
                 "DOCX response does not match the manifest tokens."
             )
-        restored = _restore_docx_projection(llm_response, known, value_map)
+        restored = _restore_line_projection(
+            llm_response, known, value_map, label="DOCX", limit=MAX_DOCX_TEXT_BYTES,
+        )
         try:
             result.docx_bytes = verified_docx_bytes(restored)
         except DocxError as exc:
@@ -519,24 +572,26 @@ def restore_text(
     return result
 
 
-def _restore_docx_projection(
-    text: str, known: dict[str, list[tuple[int, int]]], values: dict[str, str]
+def _restore_line_projection(
+    text: str, known: dict[str, list[tuple[int, int]]], values: dict[str, str],
+    *, label: str, limit: int,
 ) -> str:
+    boundary = "paragraph" if label == "DOCX" else "cell"
     size = len(text.encode("utf-8"))
     try:
         for token, occurrences in known.items():
             value = values[token]
             if "\n" in value:
                 raise RestoreError(
-                    "A restoration value crosses a DOCX paragraph boundary."
+                    f"A restoration value crosses a {label} {boundary} boundary."
                 )
-            if len(value) > MAX_DOCX_TEXT_BYTES:
-                raise RestoreError("Restored DOCX text exceeds the byte limit.")
+            if len(value) > limit:
+                raise RestoreError(f"Restored {label} text exceeds the byte limit.")
             size += len(occurrences) * (len(value.encode("utf-8")) - len(token) - 2)
     except UnicodeError:
-        raise RestoreError("Invalid Unicode in a DOCX restoration value.") from None
-    if size > MAX_DOCX_TEXT_BYTES:
-        raise RestoreError("Restored DOCX text exceeds the byte limit.")
+        raise RestoreError(f"Invalid Unicode in a {label} restoration value.") from None
+    if size > limit:
+        raise RestoreError(f"Restored {label} text exceeds the byte limit.")
     return _TOKEN_CANDIDATE_RE.sub(lambda match: values[match.group(1)], text)
 
 

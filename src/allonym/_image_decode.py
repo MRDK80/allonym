@@ -12,7 +12,9 @@ def _deny_network(event: str, _args: tuple[object, ...]) -> None:
         raise RuntimeError("Network unavailable in the image decoder.")
 
 
-def normalize(data: bytes, fmt: str, size: tuple[int, int]) -> bytes:
+def normalize(
+    data: bytes, fmt: str, size: tuple[int, int], *, expected_mode: str | None = None,
+) -> bytes:
     from PIL import Image, ImageFile, ImageOps
 
     ImageFile.LOAD_TRUNCATED_IMAGES = False
@@ -23,6 +25,7 @@ def normalize(data: bytes, fmt: str, size: tuple[int, int]) -> bytes:
                 image.format != fmt
                 or image.size != size
                 or getattr(image, "n_frames", 1) != 1
+                or (expected_mode is not None and image.mode != expected_mode)
             ):
                 raise ValueError("Unexpected image type or dimensions.")
             image.verify()
@@ -32,12 +35,18 @@ def normalize(data: bytes, fmt: str, size: tuple[int, int]) -> bytes:
             orientation = image.getexif().get(274, 1)
             if type(orientation) is not int or orientation not in range(1, 9):
                 raise ValueError("Invalid image orientation.")
-            oriented = ImageOps.exif_transpose(image).convert("RGBA")
-            clean = Image.new("RGB", oriented.size, "white")
-            clean.paste(oriented, mask=oriented.getchannel("A"))
-            result = io.BytesIO()
-            clean.save(result, format="PNG")
-            return result.getvalue()
+            if expected_mode is None:
+                oriented = ImageOps.exif_transpose(image).convert("RGBA")
+                clean = Image.new("RGB", oriented.size, "white")
+                clean.paste(oriented, mask=oriented.getchannel("A"))
+            else:
+                if image.mode != expected_mode or orientation != 1:
+                    raise ValueError("Unexpected decoded image mode or orientation.")
+                clean = image.convert("RGB")
+                clean.info.clear()
+            with clean, io.BytesIO() as result:
+                clean.save(result, format="PNG")
+                return result.getvalue()
 
 
 def main() -> int:

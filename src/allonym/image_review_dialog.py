@@ -25,6 +25,16 @@ def confirm_pdf_review(review: PdfReview) -> bool:
     )
 
 
+def confirm_pdf_scan_review(review: ImageReview) -> bool:
+    return _confirm_review(
+        review.png,
+        review.transcript,
+        title="Allonym — Local PDF scan review",
+        instruction="Check the whole scan against the transcript. Cancel if unsure.",
+        fit_screen=True,
+    )
+
+
 def _pdf_review_geometry(screen_width: int, screen_height: int) -> str:
     """Place the PDF controls clear of the taskbar on smaller displays."""
     width = min(1000, max(1, screen_width - 24))

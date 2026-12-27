@@ -5,9 +5,9 @@
 Python 3.11 and 3.12 are supported on Linux and Windows. Check the selected
 interpreter; `requires-python >=3.11` does not expand the tested matrix.
 These commands install the exact
-[Allonym alpha release `0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/)
+[Allonym `0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/)
 from the public PyPI index. Its source is pinned by
-[tag `v0.6.0a1`](https://github.com/MRDK80/allonym/releases/tag/v0.6.0a1).
+[tag `v0.7.0`](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
 
 Choose pipx for the CLI: its environment does not expose the library to your
 Python project. For the library, use a separate venv and pip. Installation needs
@@ -34,7 +34,7 @@ instead of the default 3.12.
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.6.0a1"
+Source="allonym==0.7.0"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
@@ -58,7 +58,7 @@ interpreter. Activation and ExecutionPolicy changes are unnecessary.
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.6.0a1'
+$Source = 'allonym==0.7.0'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -94,7 +94,7 @@ metadata: neither `allonym` nor `pgw` has a standalone `--version` flag.
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.6.0a1"
+Source="allonym==0.7.0"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install --index-url https://pypi.org/simple "$Source"
@@ -110,7 +110,7 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.6.0a1'
+$Source = 'allonym==0.7.0'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
@@ -206,9 +206,10 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - For unsupported Python, install 3.11/3.12 and create a new environment rather
   than changing system packages. Investigate missing-dependency FAILURE in the
   selected environment; do not disable TLS or security controls.
-- Choose `dev` for development or `ocr` for [local image review](image-ocr.md).
-  No NER/proxy/provider
-  extras exist; see [dependencies](DEPENDENCIES.md).
+- Set `Source` to `allonym[ocr]==0.7.0` for [local OCR of images](image-ocr.md)
+  and [supported PDF scans](ADR-620-local-pdf-scan-ocr.md), or to
+  `allonym[pdf]==0.7.0` for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
+  See the [dependency contract](DEPENDENCIES.md) for prerequisites and development tools.
 
 Next: the [synthetic quickstart](../examples/01_quickstart.py) and
 [examples index](../examples/README.md) from [epic #96](https://github.com/MRDK80/allonym/issues/96).
@@ -218,7 +219,7 @@ to install them. Keys are created only by your explicit action.
 <!-- pgw-section: evidence -->
 ## Evidence and offline smoke boundary
 
-The package pin targets the published Allonym alpha from #574. Installation smoke
+The package pin targets the Allonym 0.7.0 Beta release verified in #628. Installation smoke
 extracts the named blocks and executes native Bash/PowerShell in new isolated
 directories. Installer network access is allowed; doctor uses its accepted limited
 read-only capability check. Separate #112 artifact smoke tests the current

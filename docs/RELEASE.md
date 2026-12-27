@@ -65,11 +65,11 @@ Actual dry-run run ID и оба artifact IDs должны быть сохран�
 6. Проверить первичные job/action result и PyPI filenames/hashes, затем выполнить
    отдельный post-publication smoke #116. Зелёный dry-run не доказывает upload.
 
-Первый функциональный prerelease
-[`allonym 0.6.0a1`](https://pypi.org/project/allonym/0.6.0a1/) опубликован
-по [#574](https://github.com/MRDK80/allonym/issues/574). Точные версия,
-source SHA, tag и upload требуют отдельного решения для каждого выпуска.
-Статус Beta HOLD по [#554](https://github.com/MRDK80/allonym/issues/554) сохраняется.
+Allonym [0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) опубликован с
+[тега v0.7.0](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
+Итоги выпуска и проверок установки на Linux и Windows зафиксированы в
+[#628](https://github.com/MRDK80/allonym/issues/628). Версия, SHA исходников,
+тег и публикация каждого следующего выпуска утверждаются отдельно.
 
 ## Evidence и recovery
 

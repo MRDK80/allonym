@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 76febc1530ceb07daa8244bffe37d3d94998aa07
+Reviewed against commit: 7c4fdd9c5a5afb9616c118d11495c38d22aab434
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -66,10 +66,13 @@ Translation status: current
   таблиц CSV и TSV.
 - DOCX и XLSX в ограниченных профилях. Защищённые файлы остаются локально.
   Перед отправкой модели проверьте защищённое текстовое представление.
-- PNG/JPEG и поддерживаемые одностраничные PDF-сканы через локальный Tesseract
-  с дополнением `ocr`. Для поддерживаемых цифровых PDF нужно дополнение
-  `pdf`. В обоих случаях извлечённый текст сверяется локально. Наружу можно
-  передавать только защищённый текст.
+- PNG/JPEG и поддерживаемые одностраничные PDF-сканы. Дополнение `ocr`
+  устанавливает зависимости Python для локального OCR. Tesseract нужно
+  установить отдельно.
+- Поддерживаемые цифровые PDF через дополнение `pdf`.
+
+Для изображений и PDF сверяйте извлечённый текст локально. Наружу можно
+передавать только защищённый текст.
 
 См. [Library API и ограничения форматов](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
 [настройку OCR изображений](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),

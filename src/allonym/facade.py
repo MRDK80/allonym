@@ -46,10 +46,12 @@ from allonym.exceptions import (
 from allonym.image_intake import ImageFormat, ImageInputError
 from allonym.image_ocr import ImageOCRConfig, ImageReview, review_image
 from allonym.json_document import DocumentError
+from allonym.local_document import is_local_document_path
 from allonym.models import ConfigurationError as _InternalConfigurationError
 from allonym.models import InputError as _InternalInputError
 from allonym.models import ProcessingStatus as _ProcessingStatus
 from allonym.models import RestoreStrictError as _InternalStrictError
+from allonym.pdf_review import PdfReview
 from allonym.signing_keys import SigningRegistryError
 from allonym.structured_document import DocumentFormat, parse_structured_source
 from allonym.xlsx_document import (
@@ -308,6 +310,46 @@ class PrivacyGateway:
                 "Image preparation could not access its keys."
             ) from None
 
+    def prepare_pdf(
+        self,
+        path: Path,
+        *,
+        review: Callable[[PdfReview], bool],
+        correlation_id: str | None = None,
+    ) -> PreparedPayload:
+        """Review a local digital PDF page, then prepare protected text.
+
+        The trusted reviewer compares the complete rendered page and transcript.
+        Review the protected result again before external handoff.
+        """
+        from allonym.pdf_review import PdfInputError, review_pdf
+
+        paths = (
+            path,
+            self._config.routing_config_path,
+            self._config.entities_config_path,
+            self._config.workspace_dir,
+            self._config.signing_profile_dir,
+        )
+        if any(
+            value is not None and not is_local_document_path(value) for value in paths
+        ):
+            raise ConfigurationError("PDF preparation requires local paths.")
+        try:
+            text = review_pdf(path, review)
+        except PdfInputError as exc:
+            raise DetectionError(str(exc), status="BLOCKED") from None
+        try:
+            return self._prepare(text, "text", correlation_id, local_pdf=True)
+        except DetectionError as exc:
+            raise DetectionError(
+                "PDF transcript preparation was refused.", status=exc.status,
+            ) from None
+        except ConfigurationError:
+            raise ConfigurationError("PDF preparation configuration failed.") from None
+        except KeyStoreError:
+            raise KeyStoreError("PDF preparation could not access its keys.") from None
+
     def prepare(
         self,
         text: str,
@@ -418,6 +460,7 @@ class PrivacyGateway:
         *,
         local_docx: bool = False,
         xlsx_output: Path | None = None,
+        local_pdf: bool = False,
     ) -> PreparedPayload:
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
@@ -444,6 +487,7 @@ class PrivacyGateway:
                 document_format=input_format,
                 local_docx=local_docx,
                 local_xlsx=xlsx_output is not None,
+                local_pdf=local_pdf,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)

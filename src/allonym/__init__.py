@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     )
     from allonym.image_intake import ImageFormat
     from allonym.image_ocr import ImageOCRConfig, ImageReview
+    from allonym.pdf_review import PdfReview
 
 
 _FACADE_EXPORTS = frozenset({
@@ -40,15 +41,16 @@ _FACADE_EXPORTS = frozenset({
 })
 
 
-_IMAGE_EXPORTS = {
+_REVIEW_EXPORTS = {
     "ImageFormat": "allonym.image_intake",
     "ImageOCRConfig": "allonym.image_ocr",
     "ImageReview": "allonym.image_ocr",
+    "PdfReview": "allonym.pdf_review",
 }
 
 
 def __getattr__(name: str) -> Any:
-    module = "allonym.facade" if name in _FACADE_EXPORTS else _IMAGE_EXPORTS.get(name)
+    module = "allonym.facade" if name in _FACADE_EXPORTS else _REVIEW_EXPORTS.get(name)
     if module is None:
         raise AttributeError(name)
     value = getattr(import_module(module), name)
@@ -57,7 +59,7 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    return sorted(set(globals()) | _FACADE_EXPORTS | _IMAGE_EXPORTS.keys())
+    return sorted(set(globals()) | _FACADE_EXPORTS | _REVIEW_EXPORTS.keys())
 
 
 __version__ = "0.6.0"
@@ -71,6 +73,7 @@ __all__ = [
     "ImageReview",
     "IntegrityError",
     "KeyStoreError",
+    "PdfReview",
     "PreparedPayload",
     "PrivacyGateway",
     "PrivacyGatewayError",

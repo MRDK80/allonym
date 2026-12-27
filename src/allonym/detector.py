@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
+from ipaddress import IPv6Address
 from itertools import accumulate
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from allonym.models import (
 # Таблица приоритетов перекрытий (чем меньше число — тем выше приоритет).
 #
 # PRIVATE_KEY / CONNECTION_STRING / API_TOKEN / PASSWORD  -> 0
+# IPv6 (blocked HOST)                                     -> 0
 # ENDPOINT                                                -> 1
 # EMAIL                                                   -> 2
 # RESOURCE                                                -> 3
@@ -155,6 +157,16 @@ _RE_HOST = re.compile(
     r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}"
     r"(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b"
 )
+
+# Scan complete lexical units so an invalid IPv6 suffix cannot be ignored.
+_RE_NETWORK_UNIT = re.compile(r"[\w:.%/\-]+")
+_RE_BEARER = re.compile(
+    r"(?<![\w-])(?P<header>(?ai:Authorization)[ \t]*:[ \t]*)?"
+    r"(?P<scheme>(?ai:Bearer))[ \t]+"
+    r"(?P<value>[\w._~+/=\-]+)"
+)
+_RE_BEARER_VALUE = re.compile(r"[A-Za-z0-9._~+/\-]+=*")
+_BEARER_SEPARATORS = frozenset("._~+/-")
 
 # ENDPOINT — http/https URL
 _RE_ENDPOINT = re.compile(
@@ -404,11 +416,73 @@ def _priority_of(c: _Candidate) -> int:
 # Сбор кандидатов
 # ---------------------------------------------------------------------------
 
+def _is_unscoped_ipv6(value: str) -> bool:
+    if len(value) > 45 or value.count(":") < 2 or "%" in value:
+        return False
+    try:
+        IPv6Address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def is_ipv6_host(text: str, finding: DetectedEntity) -> bool:
+    """Identify a detected HOST governed by the IPv6 refusal policy."""
+    return (
+        finding.source == "regex"
+        and finding.entity_type is EntityType.HOST
+        and _is_unscoped_ipv6(text[finding.start:finding.end])
+    )
+
+
+def _collect_ipv6_and_bearer(text: str) -> list[_Candidate]:
+    candidates: list[_Candidate] = []
+    for match in _RE_NETWORK_UNIT.finditer(text):
+        # The longest address plus one period of prose punctuation.
+        if match.end() - match.start() > 46:
+            continue
+        value = match.group()
+        bracketed = match.start() > 0 and text[match.start() - 1] == "["
+        if bracketed:
+            if text[match.end():match.end() + 1] != "]":
+                continue
+        else:
+            value = value.removesuffix(".")
+            if value == "::":
+                continue
+        end = match.start() + len(value)
+        if _is_unscoped_ipv6(value):
+            candidates.append(_Candidate(
+                EntityType.HOST, match.start(), end, DetectionConfidence.HIGH,
+                "regex", value, priority=0,
+            ))
+
+    for match in _RE_BEARER.finditer(text):
+        value = match["value"].removesuffix(".")
+        if _RE_BEARER_VALUE.fullmatch(value) is None:
+            continue
+        if match["header"] is None and not (
+            len(value) >= 16
+            and any(char.isalpha() for char in value)
+            and any(char.isdigit() for char in value)
+            and any(char in _BEARER_SEPARATORS for char in value)
+        ):
+            continue
+        start = match.start("scheme")
+        end = match.start("value") + len(value)
+        candidates.append(_Candidate(
+            EntityType.HOST, start, end, DetectionConfidence.HIGH, "regex",
+            text[start:end], secret_kind="API_TOKEN",  # pragma: allowlist secret
+            priority=_SECRET_KIND_PRIORITY["API_TOKEN"],
+        ))
+    return candidates
+
+
 def _collect_regex_candidates(
     text: str, enabled: set[str]
 ) -> list[_Candidate]:
     """Собрать кандидатов из regex-детекторов."""
-    candidates: list[_Candidate] = []
+    candidates = _collect_ipv6_and_bearer(text)
 
     # Секреты — всегда включены
     for sk, pattern in _SECRET_PATTERNS:

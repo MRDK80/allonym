@@ -116,13 +116,17 @@ def test_private_person_label_uses_ascii_case_for_english() -> None:
             RoutingConfig(),
             "secret",
         ),
+        ("2001:db8::1", RoutingConfig(), "ipv6"),
         ("2001:db8::1", RoutingConfig(), "validation"),
     ),
 )
 def test_private_person_preserves_refusals(
     document_format: Literal["text", "json", "yaml"],
     value: str, routing: RoutingConfig, reason: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    if reason == "validation":
+        monkeypatch.setattr("allonym.detector._collect_ipv6_and_bearer", lambda _: [])
     if document_format == "text":
         source = f"Private internal person: {value}"
         result = _protect_text(source, DetectorConfig(), routing)

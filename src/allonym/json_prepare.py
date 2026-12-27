@@ -124,6 +124,10 @@ class _Protection:
             raise ProtectionError(
                 f"A {self.label} scalar contains a secret or blocked finding."
             )
+        if any(detector.is_ipv6_host(text, item) for item in entities):
+            raise ProtectionError(
+                f"A {self.label} scalar contains a blocked IPv6 host."
+            )
         if any(not 0 <= span.start < span.end <= len(text) for span in entities):
             raise ProtectionError(
                 f"A {self.label} scalar has invalid detection offsets."

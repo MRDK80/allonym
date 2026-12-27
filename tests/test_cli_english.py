@@ -54,12 +54,13 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
     assert selector["choices"] == ["csv", "json", "text", "tsv", "yaml"]
     assert selector["default"] is None
     prepare["arguments"].remove(selector)
-    # ADR-594 adds a separate human-only command.
-    image = next(
-        command for command in machine["commands"] if command["id"] == "prepare-image"
-    )
-    assert image["output_formats"] == ["human"]
-    machine["commands"].remove(image)
+    # ADR-594 and ADR-595 add separate human-only commands.
+    for command_id in ("prepare-image", "prepare-docx", "restore-docx"):
+        command = next(
+            item for item in machine["commands"] if item["id"] == command_id
+        )
+        assert command["output_formats"] == ["human"]
+        machine["commands"].remove(command)
     assert machine == baseline
     assert not re.search("[А-Яа-яЁё]", json.dumps(actual, ensure_ascii=False))
 

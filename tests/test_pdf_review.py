@@ -7,6 +7,7 @@ from typing import cast
 import pytest
 
 from allonym._pdf_worker import _render_verified
+from allonym.image_review_dialog import _pdf_review_geometry
 from allonym.pdf_review import PdfInputError, PdfReview, _review_packet, review_pdf
 from tests.pdf598_fixture import make_digital_pdf
 
@@ -94,3 +95,14 @@ def test_invalid_pdf_never_reaches_reviewer(tmp_path: Path) -> None:
 def test_pdf_review_refuses_malformed_worker_packets(packet: bytes) -> None:
     with pytest.raises(PdfInputError, match="invalid review material"):
         _review_packet(packet)
+
+@pytest.mark.parametrize(("width", "height"), [(1024, 768), (800, 600), (1920, 1080)])
+def test_pdf_review_geometry_reserves_space_for_window_controls(
+    width: int, height: int,
+) -> None:
+    size, left, top = _pdf_review_geometry(width, height).split("+")
+    dialog_width, dialog_height = map(int, size.split("x"))
+    assert 0 < dialog_width <= 1000
+    assert 0 < dialog_height <= 640
+    assert int(left) + dialog_width + 12 <= width
+    assert int(top) + dialog_height + 80 <= height

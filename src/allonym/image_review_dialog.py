@@ -21,11 +21,22 @@ def confirm_pdf_review(review: PdfReview) -> bool:
     return _confirm_review(
         review.png, review.transcript, title="Allonym — Local PDF review",
         instruction="Compare the full page and transcript before preparing text.",
+        fit_screen=True,
     )
+
+
+def _pdf_review_geometry(screen_width: int, screen_height: int) -> str:
+    """Place the PDF controls clear of the taskbar on smaller displays."""
+    width = min(1000, max(1, screen_width - 24))
+    height = min(640, max(1, screen_height - 104))
+    left = max(0, (screen_width - width) // 2)
+    top = max(0, (screen_height - height - 80) // 2)
+    return f"{width}x{height}+{left}+{top}"
 
 
 def _confirm_review(
     png: bytes, transcript: str, *, title: str, instruction: str,
+    fit_screen: bool = False,
 ) -> bool:
     # Keep both Tk and Pillow out of imports/help for base installations.
     import tkinter as tk
@@ -36,7 +47,12 @@ def _confirm_review(
     approved = False
     try:
         root.title(title)
-        root.geometry("1000x640")
+        if fit_screen:
+            root.geometry(_pdf_review_geometry(
+                root.winfo_screenwidth(), root.winfo_screenheight(),
+            ))
+        else:
+            root.geometry("1000x640")
         root.rowconfigure(1, weight=1)
         root.columnconfigure(0, weight=1)
         root.columnconfigure(1, weight=1)

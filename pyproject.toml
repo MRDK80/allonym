@@ -33,6 +33,7 @@ dependencies = [
 [project.optional-dependencies]
 # OCR is an optional local capability. Base text dependencies are unchanged.
 ocr = ["Pillow==13.0.0"]
+pdf = ["Pillow==13.0.0", "pypdfium2==5.13.0"]
 dev = [
   "pytest>=8",
   "pytest-cov>=5",

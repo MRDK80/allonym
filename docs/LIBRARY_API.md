@@ -150,6 +150,28 @@ containing the protected projection. Opening a workbook for review and
 saving it in a spreadsheet application are separate operations. The
 application may add XLSX parts outside the accepted profile when saving.
 
+## Local digital PDF input
+
+`PrivacyGateway.prepare_pdf(path, review=...)` accepts one local digital PDF
+matching the narrow [ADR-598 profile](ADR-598-local-pdf-text.md). Install the
+optional `allonym[pdf]` extra for local extraction and rendering. The first
+profile covers one visible RU/EN text column using the fixed font and a single
+PDF revision. Scans and mixed text/image pages are refused. Office exports
+are accepted only when they match this specific profile.
+
+The caller supplies a trusted local callback receiving a `PdfReview` with
+`png` (the complete rendered page) and `transcript` (the verified source text).
+The callback must compare the complete page and transcript before returning
+literal `True`. The library rejects failed extraction, an unconfirmed review,
+and changed input. Treat the callback input as sensitive and keep it local.
+Never log it or send it to a provider.
+
+After a successful call, review the complete protected `PreparedPayload.text`
+before handoff. Pass the protected response to `PrivacyGateway.restore` with
+the original context and release it with `discard`. Restoration returns text.
+The CLI equivalent is `prepare-pdf`, which uses a local Tk review window and
+writes a protected text prompt with the standard signed local artifacts.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

@@ -1,13 +1,32 @@
-"""Private GUI used by prepare-image; no terminal transcript fallback."""
+"""Private local review GUI for the rendered page or image and transcript."""
 
 from __future__ import annotations
 
 import io
+from typing import TYPE_CHECKING
 
-from allonym.image_ocr import ImageReview
+if TYPE_CHECKING:
+    from allonym.image_ocr import ImageReview
+    from allonym.pdf_review import PdfReview
 
 
 def confirm_image_review(review: ImageReview) -> bool:
+    return _confirm_review(
+        review.png, review.transcript, title="Allonym — Local image review",
+        instruction="Compare the full image and transcript before preparing text.",
+    )
+
+
+def confirm_pdf_review(review: PdfReview) -> bool:
+    return _confirm_review(
+        review.png, review.transcript, title="Allonym — Local PDF review",
+        instruction="Compare the full page and transcript before preparing text.",
+    )
+
+
+def _confirm_review(
+    png: bytes, transcript: str, *, title: str, instruction: str,
+) -> bool:
     # Keep both Tk and Pillow out of imports/help for base installations.
     import tkinter as tk
 
@@ -16,13 +35,13 @@ def confirm_image_review(review: ImageReview) -> bool:
     root = tk.Tk()
     approved = False
     try:
-        root.title("Allonym — Local image review")
+        root.title(title)
         root.geometry("1000x640")
         root.rowconfigure(1, weight=1)
         root.columnconfigure(0, weight=1)
         root.columnconfigure(1, weight=1)
         tk.Label(
-            root, text="Compare the full image and transcript before preparing text."
+            root, text=instruction
         ).grid(
             row=0,
             column=0,
@@ -41,7 +60,7 @@ def confirm_image_review(review: ImageReview) -> bool:
         canvas.grid(row=0, column=0, sticky="nsew")
         ybar.grid(row=0, column=1, sticky="ns")
         xbar.grid(row=1, column=0, sticky="ew")
-        with Image.open(io.BytesIO(review.png), formats=["PNG"]) as image:
+        with Image.open(io.BytesIO(png), formats=["PNG"]) as image:
             photo = ImageTk.PhotoImage(image, master=root)
         canvas.create_image(0, 0, image=photo, anchor="nw")
         canvas.configure(scrollregion=(0, 0, photo.width(), photo.height()))
@@ -51,7 +70,7 @@ def confirm_image_review(review: ImageReview) -> bool:
         transcript_panel.rowconfigure(0, weight=1)
         transcript_panel.columnconfigure(0, weight=1)
         text = tk.Text(transcript_panel, width=52, wrap="word", exportselection=False)
-        text.insert("1.0", review.transcript)
+        text.insert("1.0", transcript)
         text.configure(state="disabled")
         text_scroll = tk.Scrollbar(
             transcript_panel, orient="vertical", command=text.yview

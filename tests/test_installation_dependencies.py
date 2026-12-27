@@ -22,8 +22,12 @@ def test_base_dependencies_and_extras_match_installation_contract() -> None:
         "keyring>=25",
         "PyYAML>=6",
     ]
-    assert set(project["optional-dependencies"]) == {"dev", "ocr"}
+    assert set(project["optional-dependencies"]) == {"dev", "ocr", "pdf"}
     assert project["optional-dependencies"]["ocr"] == ["Pillow==13.0.0"]
+    assert project["optional-dependencies"]["pdf"] == [
+        "Pillow==13.0.0",
+        "pypdfium2==5.13.0",
+    ]
     assert config["build-system"]["requires"] == ["setuptools>=77.0.3", "wheel"]
     assert project["scripts"] == {
         "allonym": "allonym.bootstrap:main",
@@ -60,7 +64,7 @@ def test_public_import_and_help_do_not_load_optional_tools(tmp_path: Path) -> No
         forbidden = {
             "pytest", "pytest_cov", "ruff", "mypy", "pre_commit", "detect_secrets",
             "spacy", "transformers", "torch", "fastapi", "uvicorn",
-            "openai", "anthropic", "PIL", "tkinter",
+            "openai", "anthropic", "PIL", "tkinter", "pypdfium2", "pypdfium2_raw",
         }
 
         class RejectOptional(importlib.abc.MetaPathFinder):

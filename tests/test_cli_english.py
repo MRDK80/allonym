@@ -57,7 +57,7 @@ def test_catalog_machine_fields_preserve_pretranslation_baseline(
     # The local document intake ADRs add separate human-only commands.
     for command_id in (
         "prepare-image", "prepare-docx", "restore-docx", "prepare-xlsx", "restore-xlsx",
-        "prepare-pdf",
+        "prepare-pdf", "prepare-pdf-scan",
     ):
         command = next(
             item for item in machine["commands"] if item["id"] == command_id

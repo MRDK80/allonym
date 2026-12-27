@@ -350,6 +350,57 @@ class PrivacyGateway:
         except KeyStoreError:
             raise KeyStoreError("PDF preparation could not access its keys.") from None
 
+    def prepare_pdf_scan(
+        self,
+        path: Path,
+        *,
+        config: ImageOCRConfig,
+        review: Callable[[ImageReview], bool],
+        correlation_id: str | None = None,
+    ) -> PreparedPayload:
+        """Review a local PDF scan with pinned OCR, then prepare protected text.
+
+        Compare the complete raster and transcript before returning literal True
+        from the trusted local reviewer. Review the protected result before handoff.
+        """
+        from allonym.pdf_scan_ocr import (
+            PdfScanInputError,
+            is_local_scan_path,
+            review_pdf_scan,
+        )
+
+        if not isinstance(config, ImageOCRConfig):
+            raise ConfigurationError("Invalid local PDF scan OCR configuration.")
+        paths = (
+            path,
+            config.executable,
+            config.tessdata,
+            self._config.routing_config_path,
+            self._config.entities_config_path,
+            self._config.workspace_dir,
+            self._config.signing_profile_dir,
+        )
+        if any(
+            value is not None and not is_local_scan_path(value) for value in paths
+        ):
+            raise ConfigurationError("PDF scan preparation requires local paths.")
+        try:
+            text = review_pdf_scan(path, config, review)
+        except PdfScanInputError as exc:
+            raise DetectionError(str(exc), status="BLOCKED") from None
+        try:
+            return self._prepare(text, "text", correlation_id, local_pdf_scan=True)
+        except DetectionError as exc:
+            raise DetectionError(
+                "PDF scan transcript preparation was refused.", status=exc.status,
+            ) from None
+        except ConfigurationError:
+            raise ConfigurationError(
+                "PDF scan preparation configuration failed."
+            ) from None
+        except KeyStoreError:
+            raise KeyStoreError("PDF scan could not access its keys.") from None
+
     def prepare(
         self,
         text: str,
@@ -461,6 +512,7 @@ class PrivacyGateway:
         local_docx: bool = False,
         xlsx_output: Path | None = None,
         local_pdf: bool = False,
+        local_pdf_scan: bool = False,
     ) -> PreparedPayload:
         routing_cfg = self._load_routing()
         handle = secrets.token_hex(16)
@@ -488,6 +540,7 @@ class PrivacyGateway:
                 local_docx=local_docx,
                 local_xlsx=xlsx_output is not None,
                 local_pdf=local_pdf,
+                local_pdf_scan=local_pdf_scan,
             )
         except SigningRegistryError as exc:
             self._remove_workspace(workspace)

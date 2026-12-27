@@ -206,6 +206,7 @@ def prepare_pipeline(
     local_docx: bool = False,
     local_xlsx: bool = False,
     local_pdf: bool = False,
+    local_pdf_scan: bool = False,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -234,12 +235,13 @@ def prepare_pipeline(
         OSError:            Ошибка записи.
     """
     parsed: JsonValue = None
-    local_document = local_docx or local_xlsx or local_pdf
-    if local_pdf:
+    reviewed_pdf = local_pdf or local_pdf_scan
+    local_document = local_docx or local_xlsx or reviewed_pdf
+    if reviewed_pdf:
         if local_docx or local_xlsx or document_format != "text":
             raise InputError("PDF preparation requires a reviewed text projection.")
         overwrite = False
-        source_ref = "local:pdf"
+        source_ref = "local:pdf-scan" if local_pdf_scan else "local:pdf"
     xlsx_cells = None
     if local_xlsx:
         if local_docx or document_format != "text":
@@ -330,7 +332,11 @@ def prepare_pipeline(
             raise InputError(str(exc)) from None
     else:
         text_result = _protect_text(
-            text, detector_cfg, routing_cfg, local_docx=local_docx, local_pdf=local_pdf
+            text,
+            detector_cfg,
+            routing_cfg,
+            local_docx=local_docx,
+            local_pdf=reviewed_pdf,
         )
         if isinstance(text_result, PipelineResult):
             return text_result
@@ -343,7 +349,7 @@ def prepare_pipeline(
         except DocxError as exc:
             return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
 
-    if local_pdf:
+    if reviewed_pdf:
         try:
             _verify_line_substitutions(text, content, "PDF", "line", InputError)
         except InputError as exc:

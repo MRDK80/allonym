@@ -172,6 +172,26 @@ the original context and release it with `discard`. Restoration returns text.
 The CLI equivalent is `prepare-pdf`, which uses a local Tk review window and
 writes a protected text prompt with the standard signed local artifacts.
 
+## Local PDF scan input
+
+`PrivacyGateway.prepare_pdf_scan(path, config=..., review=...)` accepts a local
+single-page PDF containing one JPEG scan in the
+[ADR-620 profile](ADR-620-local-pdf-scan-ocr.md). Install `allonym[ocr]` and
+provide an `ImageOCRConfig` for the pinned Tesseract executable and Russian and
+English language data. The CLI uses a local Tk review window when invoked as
+`prepare-pdf-scan FILE --ocr-config CONFIG`.
+
+The trusted callback receives an `ImageReview` containing the complete raster
+used for local OCR and its proposed transcript. Confirm only after comparing
+the entire page and transcript, including line order and any missing regions.
+Keep the callback input local. An unreadable or uncertain region, a rejected
+review, or a changed source prevents publication. A PDF with both a raster
+and an embedded text layer is outside this profile.
+
+Review the returned protected `PreparedPayload.text` before external handoff.
+Use the existing signed `restore` route and `discard` to release the context.
+Preparation and restoration return text. The original scan and raster stay local.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

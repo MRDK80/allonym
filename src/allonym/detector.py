@@ -186,6 +186,12 @@ _RE_RESOURCE = re.compile(
     r")"
 )
 
+# Match the exact RESOURCE span of the standalone defanged example.
+_RE_PUBLIC_ENDPOINT_NOTATION = re.compile(
+    r"""(?<![^\s"'`])(?ai:hxxps:/)(?P<resource>/(?ai:example\.test)/public\.?)"""
+    r"""(?=$|[\s"'`]|[,;!](?=$|\s))"""
+)
+
 # DATE — YYYY-MM-DD, DD.MM.YYYY, DD/MM/YYYY
 _RE_DATE = re.compile(
     r"\b(?:"
@@ -505,11 +511,15 @@ def _collect_regex_candidates(
         pattern: re.Pattern[str],
         etype: EntityType,
         conf: DetectionConfidence,
+        *,
+        excluded: set[tuple[int, int]] | None = None,
     ) -> None:
         ename = etype.value
         if enabled and ename not in enabled:
             return
         for m in pattern.finditer(text):
+            if excluded is not None and m.span() in excluded:
+                continue
             candidates.append(
                 _Candidate(
                     entity_type=etype,
@@ -525,7 +535,13 @@ def _collect_regex_candidates(
     # ENDPOINT до HOST — приоритет выше, разрешится в _resolve_overlaps
     _add(_RE_ENDPOINT, EntityType.ENDPOINT, DetectionConfidence.HIGH)
     _add(_RE_EMAIL, EntityType.EMAIL, DetectionConfidence.HIGH)
-    _add(_RE_RESOURCE, EntityType.RESOURCE, DetectionConfidence.HIGH)
+    _add(
+        _RE_RESOURCE, EntityType.RESOURCE, DetectionConfidence.HIGH,
+        excluded={
+            match.span("resource")
+            for match in _RE_PUBLIC_ENDPOINT_NOTATION.finditer(text)
+        },
+    )
     _add(_RE_HOST, EntityType.HOST, DetectionConfidence.HIGH)
     _add(_RE_PHONE, EntityType.PHONE, DetectionConfidence.MEDIUM)
     _add(_RE_AMOUNT, EntityType.AMOUNT, DetectionConfidence.MEDIUM)

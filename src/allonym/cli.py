@@ -63,6 +63,13 @@ from allonym.structured_document import (
     StructuredFormat,
     parse_structured_source,
 )
+from allonym.xlsx_document import (
+    XlsxError,
+    is_local_xlsx_output,
+    is_local_xlsx_path,
+    read_xlsx_projection,
+    read_xlsx_response,
+)
 
 _DEFAULT_ENTITIES_CONFIG = Path("config.example") / "entities.yaml"
 _JSON_SCHEMA_VERSION = "1.0"
@@ -400,6 +407,29 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
         help="Interpret the response as a minimal DOCX or the exact protected text.",
     )
 
+    xlsx_prepare = sub.add_parser(
+        "prepare-xlsx", help="Prepare protected JSON and a local minimal XLSX.",
+    )
+    xlsx_prepare.add_argument("file", metavar="FILE", help="Local minimal XLSX file.")
+    _add_prepare_paths(xlsx_prepare)
+    xlsx_restore = sub.add_parser(
+        "restore-xlsx",
+        help="Restore an unchanged protected projection to a local XLSX.",
+    )
+    xlsx_restore.add_argument(
+        "file", metavar="FILE", help="Local XLSX or protected JSON response.",
+    )
+    xlsx_restore.add_argument(
+        "--route", metavar="ROUTE_JSON", required=True, help="Signed XLSX route.",
+    )
+    xlsx_restore.add_argument(
+        "--out", metavar="FILE", required=True, help="New local .xlsx file.",
+    )
+    xlsx_restore.add_argument(
+        "--response-format", metavar="FORMAT", choices=("xlsx", "json"), default="xlsx",
+        help="Read a minimal XLSX or its protected JSON projection.",
+    )
+
     # --- restore ---
     restore_parser = sub.add_parser(
         "restore",
@@ -448,7 +478,8 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     )
 
     for command in (
-        prepare_parser, restore_parser, image_parser, docx_prepare, docx_restore
+        prepare_parser, restore_parser, image_parser, docx_prepare, docx_restore,
+        xlsx_prepare, xlsx_restore,
     ):
         command.add_argument(
             "--signing-profile",
@@ -632,6 +663,64 @@ def _cmd_restore_docx(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_prepare_xlsx(args: argparse.Namespace) -> int:
+    paths = (args.out, args.routing, args.config, args.signing_profile)
+    if any(path is not None and not is_local_xlsx_path(Path(path)) for path in paths):
+        print("Error: XLSX preparation requires local paths.", file=sys.stderr)
+        return 3
+    try:
+        projection = read_xlsx_projection(Path(args.file))
+    except XlsxError:
+        print("BLOCKED: Invalid local XLSX input.", file=sys.stderr)
+        return 3
+    return _prepare_document(
+        args, projection, "local:xlsx", "text", private=True, local_xlsx=True
+    )
+
+
+def _cmd_restore_xlsx(args: argparse.Namespace) -> int:
+    from allonym.restore import RestoreError, restore_text
+
+    output = Path(args.out)
+    if not is_local_xlsx_output(output):
+        print("Error: XLSX output requires a local .xlsx file path.", file=sys.stderr)
+        return 3
+    route_path = Path(args.route)
+    profile_dir = args.signing_profile
+    if not is_local_xlsx_path(route_path) or (
+        profile_dir is not None and not is_local_xlsx_path(profile_dir)
+    ):
+        print("Error: XLSX restoration requires local paths.", file=sys.stderr)
+        return 3
+    try:
+        path = Path(args.file)
+        projection = (
+            read_xlsx_projection(path)
+            if args.response_format == "xlsx"
+            else read_xlsx_response(path)
+        )
+        result = restore_text(
+            projection, route_path, signing_profile_dir=profile_dir,
+            local_xlsx=True,
+        )
+        if result.xlsx_bytes is None:
+            raise RestoreError("XLSX restore did not produce a workbook.")
+        _write_atomic(output, result.xlsx_bytes, overwrite=False)
+    except RestoreStrictError:
+        print(
+            "BLOCKED: XLSX response does not match the protected workbook.",
+            file=sys.stderr,
+        )
+        return 5
+    except (XlsxError, RestoreError, InputError, OSError):
+        print("Error: XLSX restoration could not complete.", file=sys.stderr)
+        return 3
+    except Exception as exc:  # noqa: BLE001
+        return _report_exception(exc, _CONFIG_RULES + _KEYSTORE_RULES, private=True)
+    print("OK: Restored local XLSX.")
+    return 0
+
+
 def _prepare_document(
     args: argparse.Namespace,
     text: str,
@@ -640,6 +729,7 @@ def _prepare_document(
     *,
     private: bool = False,
     local_docx: bool = False,
+    local_xlsx: bool = False,
 ) -> int:
     routing_path = Path(args.routing) if args.routing else None
     try:
@@ -650,10 +740,14 @@ def _prepare_document(
     if args.out:
         routing_cfg.output_dir = args.out
     out_dir = Path(routing_cfg.output_dir)
+    local_artifacts = local_docx or local_xlsx
     if local_docx and out_dir.as_posix().startswith("//"):
         print("Error: DOCX output requires a local directory.", file=sys.stderr)
         return 3
-    overwrite: bool = not local_docx and (args.overwrite or routing_cfg.overwrite)
+    if local_xlsx and not is_local_xlsx_path(out_dir):
+        print("Error: XLSX output requires a local directory.", file=sys.stderr)
+        return 3
+    overwrite: bool = not local_artifacts and (args.overwrite or routing_cfg.overwrite)
 
     entities_config_path = Path(args.config) if args.config else None
 
@@ -683,6 +777,7 @@ def _prepare_document(
             signing_profile_dir=args.signing_profile,
             document_format=document_format,
             local_docx=local_docx,
+            local_xlsx=local_xlsx,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(
@@ -690,6 +785,9 @@ def _prepare_document(
         )
 
     if result.status == ProcessingStatus.OK:
+        if local_xlsx:
+            print("OK: Review the full protected JSON locally before sending.")
+            return 0
         if private:
             print("OK: Review the full protected text locally before sending.")
             return 0
@@ -710,6 +808,8 @@ def _prepare_document(
             "blocked", "processing_state", "Processing was blocked by policy."
         )
         message = "Text preparation was refused." if private else result.message
+        if local_xlsx:
+            message = "XLSX preparation was refused."
         print(f"BLOCKED: {message}", file=sys.stderr)
         return 3
 
@@ -1087,6 +1187,20 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
         exit_codes=(0, 1, 3, 4, 5),
         machine_error_codes=(),
     ),
+    "prepare-xlsx": _CommandFacts(
+        side_effects=(
+            "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
+        ),
+        exit_codes=(0, 1, 2, 3, 4),
+        machine_error_codes=(),
+    ),
+    "restore-xlsx": _CommandFacts(
+        side_effects=(
+            "reads_artifacts", "reads_input", "reads_keyring", "writes_output",
+        ),
+        exit_codes=(0, 1, 3, 4, 5),
+        machine_error_codes=(),
+    ),
     "restore": _CommandFacts(
         side_effects=(
             "reads_artifacts",
@@ -1307,7 +1421,9 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
     json_mode = bool(argv and argv[0] == "--json")
     parse_argv = argv[1:] if json_mode else argv
     command = parse_argv[0] if parse_argv else None
-    private_command = command in {"prepare-image", "prepare-docx", "restore-docx"}
+    private_command = command in {
+        "prepare-image", "prepare-docx", "restore-docx", "prepare-xlsx", "restore-xlsx",
+    }
     try:
         if json_mode or private_command:
             with redirect_stderr(StringIO()):
@@ -1345,6 +1461,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_prepare_docx(args)
     if args.command == "restore-docx":
         return _cmd_restore_docx(args)
+    if args.command == "prepare-xlsx":
+        return _cmd_prepare_xlsx(args)
+    if args.command == "restore-xlsx":
+        return _cmd_restore_xlsx(args)
     if args.command == "restore":
         return _cmd_restore(args)
     if args.command == "key":

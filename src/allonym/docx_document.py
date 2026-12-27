@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
-import stat
 from pathlib import Path
 
 from allonym.docx_package import (
@@ -19,6 +17,7 @@ from allonym.docx_xml import (
     validate_docx_paragraphs,
     write_docx_xml,
 )
+from allonym.local_document import read_local_document
 
 
 class DocxError(ValueError):
@@ -29,32 +28,6 @@ DOCX_ARTIFACT_NAME = "protected.docx"
 MAX_DOCX_TEXT_BYTES = 524_288
 
 
-def _read_local(path: Path, limit: int) -> bytes:
-    try:
-        # The pre-check also rejects non-file names on platforms without O_NONBLOCK.
-        if path.as_posix().startswith("//") or not path.is_file():
-            raise DocxError("DOCX input must be a local regular file.")
-        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
-        fd = os.open(path, flags)
-        try:
-            info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode):
-                raise DocxError("DOCX input must be a local regular file.")
-            if info.st_size > limit:
-                raise DocxError("DOCX input exceeds the byte limit.")
-            with os.fdopen(fd, "rb", closefd=False) as stream:
-                data = stream.read(limit + 1)
-        finally:
-            os.close(fd)
-    except DocxError:
-        raise
-    except (OSError, ValueError):
-        raise DocxError("Could not read DOCX input.") from None
-    if len(data) > limit:
-        raise DocxError("DOCX input exceeds the byte limit.")
-    return data
-
-
 def is_local_docx_output(path: Path) -> bool:
     return path.suffix.lower() == ".docx" and not path.as_posix().startswith("//")
 
@@ -62,7 +35,8 @@ def is_local_docx_output(path: Path) -> bool:
 def read_docx_text(path: Path) -> str:
     """Return exact decoded paragraphs joined by LF, without office automation."""
     try:
-        parts = read_docx_parts(_read_local(path, MAX_DOCX_BYTES))
+        data = read_local_document(path, MAX_DOCX_BYTES, "DOCX", DocxError)
+        parts = read_docx_parts(data)
         return "\n".join(read_docx_xml(parts))
     except (DocxPackageError, DocxXmlError) as exc:
         raise DocxError(str(exc)) from None
@@ -71,7 +45,8 @@ def read_docx_text(path: Path) -> str:
 def read_docx_response_text(path: Path) -> str:
     """Read the exact UTF-8 prompt projection from a local response file."""
     try:
-        return _read_local(path, MAX_DOCX_TEXT_BYTES).decode("utf-8")
+        data = read_local_document(path, MAX_DOCX_TEXT_BYTES, "DOCX", DocxError)
+        return data.decode("utf-8")
     except UnicodeError:
         raise DocxError("DOCX response text must use UTF-8.") from None
 

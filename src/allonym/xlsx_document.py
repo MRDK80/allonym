@@ -2,10 +2,9 @@
 
 import hashlib
 import json
-import os
 from pathlib import Path
 
-from allonym.local_document import read_local_document
+from allonym.local_document import is_local_document_path, read_local_document
 from allonym.xlsx_package import (
     MAX_XLSX_BYTES,
     XlsxPackageError,
@@ -29,13 +28,7 @@ class XlsxError(ValueError):
 
 
 def is_local_xlsx_path(path: Path) -> bool:
-    """Reject explicit network and device paths without accessing the path."""
-    namespace = path.as_posix().replace("\\", "/")
-    if namespace.startswith(("//", "/??/")):
-        return False
-    if os.name == "nt":
-        return not path.is_reserved()
-    return not Path(os.path.abspath(path)).is_relative_to("/dev")
+    return is_local_document_path(path)
 
 
 def is_local_xlsx_output(path: Path) -> bool:

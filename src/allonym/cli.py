@@ -48,6 +48,7 @@ from allonym.docx_document import (
 from allonym.input_parser import read_input, read_structured_input
 from allonym.json_document import DocumentError
 from allonym.keystore import KeyNotFoundError, KeystoreError, get_key
+from allonym.local_document import is_local_document_path
 from allonym.models import (
     ConfigurationError,
     InputError,
@@ -384,6 +385,12 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     )
     image_parser.set_defaults(input_format="text")
 
+    pdf_parser = sub.add_parser(
+        "prepare-pdf", help="Review one local digital PDF and prepare protected text.",
+    )
+    pdf_parser.add_argument("file", metavar="FILE", help="Local digital PDF file.")
+    _add_prepare_paths(pdf_parser)
+
     docx_prepare = sub.add_parser(
         "prepare-docx", help="Prepare protected text and a local minimal DOCX.",
     )
@@ -478,7 +485,8 @@ def _build_parser(*, program: str | None = None) -> argparse.ArgumentParser:
     )
 
     for command in (
-        prepare_parser, restore_parser, image_parser, docx_prepare, docx_restore,
+        prepare_parser, restore_parser, image_parser, pdf_parser,
+        docx_prepare, docx_restore,
         xlsx_prepare, xlsx_restore,
     ):
         command.add_argument(
@@ -616,6 +624,26 @@ def _cmd_prepare_image(args: argparse.Namespace) -> int:
     return _prepare_document(args, text, "image", "text", private=True)
 
 
+def _cmd_prepare_pdf(args: argparse.Namespace) -> int:
+    from allonym.image_review_dialog import confirm_pdf_review
+    from allonym.pdf_review import PdfInputError, review_pdf
+
+    paths = (args.file, args.out, args.routing, args.config, args.signing_profile)
+    if any(
+        path is not None and not is_local_document_path(Path(path)) for path in paths
+    ):
+        print("Error: PDF preparation requires local paths.", file=sys.stderr)
+        return 3
+    try:
+        text = review_pdf(Path(args.file), confirm_pdf_review)
+    except PdfInputError as exc:
+        print(f"BLOCKED: {exc}", file=sys.stderr)
+        return 3
+    return _prepare_document(
+        args, text, "local:pdf", "text", private=True, local_pdf=True,
+    )
+
+
 def _cmd_prepare_docx(args: argparse.Namespace) -> int:
     try:
         text = read_docx_text(Path(args.file))
@@ -730,6 +758,7 @@ def _prepare_document(
     private: bool = False,
     local_docx: bool = False,
     local_xlsx: bool = False,
+    local_pdf: bool = False,
 ) -> int:
     routing_path = Path(args.routing) if args.routing else None
     try:
@@ -740,12 +769,15 @@ def _prepare_document(
     if args.out:
         routing_cfg.output_dir = args.out
     out_dir = Path(routing_cfg.output_dir)
-    local_artifacts = local_docx or local_xlsx
+    local_artifacts = local_docx or local_xlsx or local_pdf
     if local_docx and out_dir.as_posix().startswith("//"):
         print("Error: DOCX output requires a local directory.", file=sys.stderr)
         return 3
     if local_xlsx and not is_local_xlsx_path(out_dir):
         print("Error: XLSX output requires a local directory.", file=sys.stderr)
+        return 3
+    if local_pdf and not is_local_document_path(out_dir):
+        print("Error: PDF output requires a local directory.", file=sys.stderr)
         return 3
     overwrite: bool = not local_artifacts and (args.overwrite or routing_cfg.overwrite)
 
@@ -778,6 +810,7 @@ def _prepare_document(
             document_format=document_format,
             local_docx=local_docx,
             local_xlsx=local_xlsx,
+            local_pdf=local_pdf,
         )
     except Exception as exc:  # noqa: BLE001
         return _report_exception(
@@ -1173,6 +1206,13 @@ _COMMAND_FACTS: dict[str, _CommandFacts] = {
         exit_codes=(0, 1, 2, 3, 4),
         machine_error_codes=(),
     ),
+    "prepare-pdf": _CommandFacts(
+        side_effects=(
+            "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
+        ),
+        exit_codes=(0, 1, 2, 3, 4),
+        machine_error_codes=(),
+    ),
     "prepare-docx": _CommandFacts(
         side_effects=(
             "reads_config", "reads_input", "reads_keyring", "writes_artifacts",
@@ -1423,6 +1463,7 @@ def _parse_args(parser: argparse.ArgumentParser) -> argparse.Namespace:
     command = parse_argv[0] if parse_argv else None
     private_command = command in {
         "prepare-image", "prepare-docx", "restore-docx", "prepare-xlsx", "restore-xlsx",
+        "prepare-pdf",
     }
     try:
         if json_mode or private_command:
@@ -1457,6 +1498,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_prepare(args)
     if args.command == "prepare-image":
         return _cmd_prepare_image(args)
+    if args.command == "prepare-pdf":
+        return _cmd_prepare_pdf(args)
     if args.command == "prepare-docx":
         return _cmd_prepare_docx(args)
     if args.command == "restore-docx":

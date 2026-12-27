@@ -6,18 +6,13 @@ import csv
 import hashlib
 import io
 import json
-import os
 import re
-import signal
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from tempfile import TemporaryDirectory, TemporaryFile
-from time import monotonic, sleep
-from typing import IO
+from tempfile import TemporaryDirectory
 
 from allonym.exceptions import ConfigurationError
 from allonym.image_intake import (
@@ -26,6 +21,7 @@ from allonym.image_intake import (
     ImageIntake,
     read_image_input,
 )
+from allonym.local_worker import LocalWorkerError, run_local_worker
 
 _MAX_PNG = 40 * 1024 * 1024
 _MAX_TSV = 4 * 1024 * 1024
@@ -116,104 +112,16 @@ def load_ocr_config(path: Path) -> ImageOCRConfig:
         raise ImageInputError("Invalid local OCR configuration.") from None
 
 
-if sys.platform == "win32":
-
-    def _read_available(output: IO[bytes], limit: int) -> bytes | None:
-        from ctypes import WinDLL, byref, get_last_error
-        from ctypes.wintypes import BOOL, DWORD, HANDLE, LPDWORD, LPVOID
-        from msvcrt import get_osfhandle
-
-        peek = WinDLL("kernel32", use_last_error=True).PeekNamedPipe
-        peek.argtypes = [HANDLE, LPVOID, DWORD, LPDWORD, LPDWORD, LPDWORD]
-        peek.restype = BOOL
-        ready = DWORD()
-        if not peek(get_osfhandle(output.fileno()), None, 0, None, byref(ready), None):
-            if get_last_error() in (109, 233):  # Broken or disconnected pipe.
-                return b""
-            raise OSError("Could not read the image worker pipe.")
-        return output.read(min(limit, ready.value)) if ready.value else None
-
-else:
-
-    def _read_available(output: IO[bytes], limit: int) -> bytes | None:
-        return os.read(output.fileno(), limit)
-
-
-def _stop_worker(process: subprocess.Popen[bytes]) -> None:
-    try:
-        if sys.platform != "win32":
-            os.killpg(process.pid, signal.SIGKILL)
-        else:
-            process.kill()
-    except ProcessLookupError:
-        pass
-    process.wait()
-
-
-def _collect_output(
-    output: IO[bytes], *, deadline: float, limit: int, failure: str
-) -> bytes:
-    if sys.platform != "win32":
-        os.set_blocking(output.fileno(), False)
-    result = bytearray()
-    while monotonic() < deadline:
-        length = min(65_536, limit + 1 - len(result))
-        try:
-            chunk = _read_available(output, length)
-        except BlockingIOError:
-            chunk = None
-        if chunk is None:
-            sleep(0.01)
-            continue
-        if not chunk:
-            return bytes(result)
-        result.extend(chunk)
-        if len(result) > limit:
-            break
-    raise ImageInputError(failure)
-
-
 def _run_worker(
     argv: list[str], data: bytes, *, timeout: float, limit: int, failure: str
 ) -> bytes:
-    """Bound output and wall time, including a pipe left open after worker exit."""
     try:
-        # A delete-on-close input file prevents producer/consumer pipe deadlock.
-        with (
-            TemporaryFile() as input_file,
-            TemporaryDirectory(prefix="allonym-image-worker-") as cwd,
-        ):
-            input_file.write(data)
-            input_file.seek(0)
-            with subprocess.Popen(
-                argv,
-                stdin=input_file,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                bufsize=0,
-                cwd=cwd,
-                start_new_session=os.name == "posix",
-                env={**os.environ, "OMP_THREAD_LIMIT": "1"},
-            ) as process:
-                output = process.stdout
-                assert output is not None
-                deadline = monotonic() + timeout
-                try:
-                    result = _collect_output(
-                        output, deadline=deadline, limit=limit, failure=failure
-                    )
-                    code = process.wait(timeout=max(0, deadline - monotonic()))
-                except subprocess.TimeoutExpired:
-                    _stop_worker(process)
-                    raise ImageInputError(failure) from None
-                except BaseException:
-                    _stop_worker(process)
-                    raise
-                if code or not result:
-                    raise ImageInputError(failure)
-    except OSError:
+        return run_local_worker(
+            argv, data, timeout=timeout, limit=limit, failure=failure,
+            workspace_prefix="allonym-image-worker-",
+        )
+    except LocalWorkerError:
         raise ImageInputError(failure) from None
-    return result
 
 
 def _normalize(image: ImageIntake) -> bytes:

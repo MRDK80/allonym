@@ -5,6 +5,16 @@ import stat
 from pathlib import Path
 
 
+def is_local_document_path(path: Path) -> bool:
+    """Reject explicit network and device paths without accessing the path."""
+    namespace = path.as_posix().replace("\\", "/")
+    if namespace.startswith(("//", "/??/")):
+        return False
+    if os.name == "nt":
+        return not path.is_reserved()
+    return not Path(os.path.abspath(path)).is_relative_to("/dev")
+
+
 def read_local_document(
     path: Path, limit: int, label: str, error: type[ValueError],
 ) -> bytes:

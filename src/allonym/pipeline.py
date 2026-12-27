@@ -205,6 +205,7 @@ def prepare_pipeline(
     document_format: DocumentFormat = "text",
     local_docx: bool = False,
     local_xlsx: bool = False,
+    local_pdf: bool = False,
 ) -> PipelineResult:
     """Выполнить полный конвейер подготовки текста.
 
@@ -233,6 +234,12 @@ def prepare_pipeline(
         OSError:            Ошибка записи.
     """
     parsed: JsonValue = None
+    local_document = local_docx or local_xlsx or local_pdf
+    if local_pdf:
+        if local_docx or local_xlsx or document_format != "text":
+            raise InputError("PDF preparation requires a reviewed text projection.")
+        overwrite = False
+        source_ref = "local:pdf"
     xlsx_cells = None
     if local_xlsx:
         if local_docx or document_format != "text":
@@ -323,7 +330,7 @@ def prepare_pipeline(
             raise InputError(str(exc)) from None
     else:
         text_result = _protect_text(
-            text, detector_cfg, routing_cfg, local_docx=local_docx
+            text, detector_cfg, routing_cfg, local_docx=local_docx, local_pdf=local_pdf
         )
         if isinstance(text_result, PipelineResult):
             return text_result
@@ -334,6 +341,12 @@ def prepare_pipeline(
         try:
             docx_payload = _protected_docx(text, content)
         except DocxError as exc:
+            return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
+
+    if local_pdf:
+        try:
+            _verify_line_substitutions(text, content, "PDF", "line", InputError)
+        except InputError as exc:
             return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
 
     token_records = content.records
@@ -402,10 +415,10 @@ def prepare_pipeline(
     for path, artifact in artifacts:
         try:
             identity = _write_atomic(path, artifact, overwrite=overwrite)
-            if local_docx or local_xlsx:
+            if local_document:
                 published.append((path, identity))
         except OSError as exc:
-            if local_docx or local_xlsx:
+            if local_document:
                 _remove_owned_document_artifacts(published)
             if isinstance(exc, FileExistsError):
                 return _collision_result(path)
@@ -484,16 +497,19 @@ def _protected_xlsx(
     return protected, workbook
 
 
-def _protected_docx(source: str, content: ProtectedContent) -> bytes:
+def _verify_line_substitutions(
+    source: str, content: ProtectedContent, label: str, boundary: str,
+    error: type[Exception],
+) -> None:
     records = sorted(content.records, key=lambda record: record.source_span or (0, 0))
     if not _matches_substitutions(source, content.text, records):
-        raise DocxError("DOCX protection changed text outside approved substitutions.")
+        raise error(f"{label} protection changed text outside approved substitutions.")
     for record in records:
         assert record.source_span is not None
         if "\n" in source[slice(*record.source_span)]:
-            raise DocxError("A protected finding crosses a DOCX paragraph boundary.")
+            raise error(f"A protected finding crosses a {label} {boundary} boundary.")
     if any(content.text.count(char) != len(records) for char in "[]"):
-        raise DocxError("DOCX output contains an unbound token delimiter.")
+        raise error(f"{label} output contains an unbound token delimiter.")
     # Require exact source values for this reversible format before encrypting them.
     originals = [
         source[slice(*record.source_span)]
@@ -501,7 +517,12 @@ def _protected_docx(source: str, content: ProtectedContent) -> bytes:
         if record.source_span is not None
     ]
     if originals != content.originals:
-        raise DocxError("DOCX restoration values do not match approved substitutions.")
+        raise error(f"{label} restoration values do not match approved substitutions.")
+
+
+
+def _protected_docx(source: str, content: ProtectedContent) -> bytes:
+    _verify_line_substitutions(source, content, "DOCX", "paragraph", DocxError)
     return verified_docx_bytes(content.text)
 
 
@@ -563,7 +584,7 @@ def _line_coverage(
 
 def _protect_text(
     text: str, detector_cfg: DetectorConfig, routing_cfg: RoutingConfig,
-    *, local_docx: bool = False, local_xlsx: bool = False,
+    *, local_docx: bool = False, local_xlsx: bool = False, local_pdf: bool = False,
 ) -> ProtectedContent | PipelineResult:
     # --- Детектор ---
     blocked_types = frozenset(routing_cfg.block_unconditionally)
@@ -574,7 +595,7 @@ def _protect_text(
     if detector_cfg.financial_identifiers:
         financial_validation = FinancialValidation.inspect(text)
     line_spans: set[tuple[int, int]] = set()
-    if local_docx or local_xlsx:
+    if local_docx or local_xlsx or local_pdf:
         denied_types = frozenset(kind.value for kind in EntityType) - allowed_types
         financial_overlap = FinancialOverlap(
             blocked_types | denied_types, required_spans=line_spans
@@ -784,7 +805,7 @@ def _protect_text(
             findings_summary=findings_summary,
         )
 
-    if local_docx or local_xlsx:
+    if local_docx or local_xlsx or local_pdf:
         candidates = model_spans | supplemental.keys() | {
             (entity.start, entity.end, entity.entity_type.value)
             for entity in (*entities, *private_values)
@@ -796,8 +817,9 @@ def _protect_text(
             return PipelineResult(
                 status=ProcessingStatus.BLOCKED,
                 message=(
-                    "An XLSX finding could not be fully protected."
-                    if local_xlsx else "A DOCX finding could not be fully protected."
+                    "A PDF finding could not be fully protected." if local_pdf else
+                    "An XLSX finding could not be fully protected." if local_xlsx else
+                    "A DOCX finding could not be fully protected."
                 ),
             )
 

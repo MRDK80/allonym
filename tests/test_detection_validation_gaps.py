@@ -181,11 +181,68 @@ def test_network_block_creates_no_export(
 
 
 @pytest.mark.parametrize("language", ("RU", "EN"))
-@pytest.mark.xfail(reason="issue 516: RESOURCE overlaps benign endpoint notation")
-def test_public_endpoint_notation_remains_unchanged(language: str) -> None:
-    value = "hxxps://example.test/public"
+@pytest.mark.parametrize(
+    "value", ("hxxps://example.test/public", "HXXPS://EXAMPLE.TEST/public"),
+)
+def test_public_endpoint_notation_remains_unchanged(language: str, value: str) -> None:
     prefix = "Публичный" if language == "RU" else "Public"
     text = f"{prefix} notation: {value}."
+    assert detect_entities(text, DetectorConfig()) == []
     result = _protect_text(text, DetectorConfig(), RoutingConfig())
     assert not isinstance(result, PipelineResult)
     assert result.text == text
+
+
+@pytest.mark.parametrize(
+    ("value", "expected_type"),
+    (
+        ("https://example.test/public", EntityType.ENDPOINT),
+        ("hxxps://internal.test/public", EntityType.RESOURCE),
+        ("hxxps://example.test/private", EntityType.RESOURCE),
+        ("hxxps://example.test/public/files", EntityType.RESOURCE),
+        ("hxxps://example.test/public?a=demo", EntityType.RESOURCE),
+        ("hxxps://example.test/public#note", EntityType.RESOURCE),
+        ("(hxxps://example.test/public).", EntityType.RESOURCE),
+        ("«hxxps://example.test/public».", EntityType.RESOURCE),
+        ("/example.test/public", EntityType.RESOURCE),
+        ("/var/synthetic/private", EntityType.RESOURCE),
+    ),
+)
+def test_endpoint_and_path_detection_is_preserved(
+    value: str, expected_type: EntityType,
+) -> None:
+    assert any(
+        item.entity_type == expected_type
+        for item in detect_entities(value, DetectorConfig())
+    )
+    result = _protect_text(value, DetectorConfig(), RoutingConfig())
+    if isinstance(result, PipelineResult):
+        assert result.status == ProcessingStatus.BLOCKED
+        assert result.prompt_path is None
+    else:
+        assert value not in result.text
+
+
+def test_public_notation_preserves_neighboring_protections(
+    signing_profile: Path, tmp_path: Path, fernet_key: bytes,
+) -> None:
+    public = "hxxps://example.test/public"
+    path = "/var/synthetic/private"
+    text = f"Public notation: {public}.\nPrivate resource: {path}."
+    result = _protect_text(text, DetectorConfig(), RoutingConfig())
+    assert not isinstance(result, PipelineResult)
+    assert public in result.text
+    assert path not in result.text
+    assert len(result.records) == 1
+    assert result.records[0].entity_type == EntityType.RESOURCE
+
+    secret = "Authorization: Bearer abc"  # pragma: allowlist secret
+    out_dir = tmp_path / "out"
+    blocked = prepare_pipeline(
+        text=f"{text}\n{secret}", source_ref="synthetic", routing_cfg=RoutingConfig(),
+        key=fernet_key, out_dir=out_dir, signing_profile_dir=signing_profile,
+    )
+    assert blocked.status == ProcessingStatus.BLOCKED
+    assert blocked.prompt_path is None
+    assert not out_dir.exists()
+    assert secret not in repr(blocked)

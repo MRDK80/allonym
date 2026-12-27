@@ -1568,3 +1568,9 @@ order. See [ADR-596](ADR-596-strict-csv.md).
 Accepted for implementation. Explicit TSV uses an unquoted tab-separated
 grammar and the shared table protection and strict signed round trip.
 See [ADR-597](ADR-597-strict-tsv.md).
+
+## ADR-595. Minimal local DOCX round trip
+
+Accepted for implementation. Accept a three-part DOCX with plain paragraphs
+and create an independently checked local DOCX. The provider handoff stays
+reviewed protected text. See [ADR-595](ADR-595-local-docx.md).

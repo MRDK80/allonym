@@ -109,6 +109,21 @@ Review the protected table before handoff. The recovered table contains
 sensitive plaintext. See [ADR-597](ADR-597-strict-tsv.md) for accepted
 documents, resource limits and refusal rules.
 
+## Minimal local DOCX
+
+Call `PrivacyGateway.prepare_docx(path, output_path=protected_path)` for the
+three-part [ADR-595 profile](ADR-595-local-docx.md). The new protected DOCX
+stays local. Only `PreparedPayload.text` is eligible for handoff after operator
+review. To restore, call `restore_docx(response, context=prepared.context,
+output_path=restored_path)`. A `Path` selects a local minimal DOCX and a
+`str` supplies the exact protected text. The signed route refuses an edited
+projection before reading the manifest. The restored DOCX contains sensitive
+plaintext and stays local. DOCX output paths must end in `.docx`. Library
+output files are created without replacing existing paths.
+
+The CLI exposes the equivalent human-only `prepare-docx` and `restore-docx`
+commands. A local plain-text response file can be selected explicitly on restore.
+
 ## Local image input
 
 `PrivacyGateway.prepare_image` accepts a single local PNG/JPEG and an explicit

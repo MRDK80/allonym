@@ -23,6 +23,7 @@ SIGNED_JSON_ROUTE_VERSION = "2.1"
 SIGNED_YAML_ROUTE_VERSION = "2.2"
 SIGNED_CSV_ROUTE_VERSION = "2.3"
 SIGNED_TSV_ROUTE_VERSION = "2.4"
+SIGNED_DOCX_ROUTE_VERSION = "2.5"
 STRUCTURED_ROUTE_FORMATS: dict[str, StructuredFormat] = {
     SIGNED_JSON_ROUTE_VERSION: "json",
     SIGNED_YAML_ROUTE_VERSION: "yaml",
@@ -81,6 +82,10 @@ def _unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _is_sha256(value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
 def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
     try:
         route = route_path.read_bytes()
@@ -98,7 +103,15 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
         document_format = data.get("document_format")
         signed_format = STRUCTURED_ROUTE_FORMATS.get(version)
         if version == SIGNED_ROUTE_VERSION:
-            if document_format in STRUCTURED_ROUTE_FORMATS.values():
+            if (
+                document_format == "docx"
+                or document_format in STRUCTURED_ROUTE_FORMATS.values()
+            ):
+                raise ValueError
+        elif version == SIGNED_DOCX_ROUTE_VERSION:
+            if document_format != "docx" or not _is_sha256(
+                data.get("docx_text_sha256")
+            ):
                 raise ValueError
         elif signed_format is None or document_format != signed_format:
             raise ValueError

@@ -46,6 +46,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from allonym.artifact_signing import (
+    SIGNED_DOCX_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
@@ -55,6 +56,12 @@ from allonym.artifact_signing import (
     signing_profile,
 )
 from allonym.crypto import DecryptionError, decrypt_multi
+from allonym.docx_document import (
+    MAX_DOCX_TEXT_BYTES,
+    DocxError,
+    docx_text_sha256,
+    verified_docx_bytes,
+)
 from allonym.financial import FINANCIAL_TYPES
 from allonym.json_document import (
     DocumentError,
@@ -98,6 +105,7 @@ class RestoreResult:
     strict: bool = True
     _structured_anomaly_counts: tuple[int, int] | None = field(default=None, repr=False)
     document_format: StructuredFormat | None = field(default=None, repr=False)
+    docx_bytes: bytes | None = field(default=None, repr=False)
 
     @property
     def tokens_expected_count(self) -> int:
@@ -311,6 +319,7 @@ def restore_text(
     legacy_unsigned: bool = False,
     response_had_bom: bool = False,
     response_format: StructuredFormat | None = None,
+    local_docx: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
 
@@ -321,6 +330,8 @@ def restore_text(
     result = RestoreResult(strict=strict)
 
     table: JsonValue = None
+    if legacy_unsigned and local_docx:
+        raise InputError("DOCX restore requires a signed DOCX route.")
     if legacy_unsigned:
         try:
             route_data = json.loads(route_path.read_text(encoding="utf-8"))
@@ -344,6 +355,16 @@ def restore_text(
     else:
         keys_profile = signing_profile(signing_profile_dir, route_path.parent)
         route_data = read_signed_route(keys_profile, route_path)
+        docx_route = route_data["format_version"] == SIGNED_DOCX_ROUTE_VERSION
+        if docx_route != local_docx or (local_docx and response_format is not None):
+            raise InputError("Use DOCX restore with the matching signed DOCX route.")
+        if local_docx:
+            try:
+                digest = docx_text_sha256(llm_response)
+            except DocxError as exc:
+                raise RestoreError(str(exc)) from None
+            if response_had_bom or digest != route_data["docx_text_sha256"]:
+                raise RestoreStrictError("DOCX response changed the signed paragraphs.")
         signed_format = STRUCTURED_ROUTE_FORMATS.get(route_data["format_version"])
         if signed_format is not None and signed_format in TABLE_ROUTE_DIGEST_FIELDS:
             if response_format not in (None, signed_format):
@@ -398,7 +419,10 @@ def restore_text(
         raise KeystoreError("Fernet keyring is unavailable.") from None
 
     # Перебираем все ключи до первого успешного (ADR-23).
-    signed_route = route_version == SIGNED_ROUTE_VERSION or document_format is not None
+    signed_route = (
+        route_version in (SIGNED_ROUTE_VERSION, SIGNED_DOCX_ROUTE_VERSION)
+        or document_format is not None
+    )
     loc_required = route_version == LOC_ROUTE_FORMAT_VERSION
     loc_allowed = loc_required or signed_route
     try:
@@ -455,6 +479,19 @@ def restore_text(
     result.tokens_unknown = unknown
     result.tokens_malformed = malformed
 
+    if local_docx:
+        if unknown or malformed or result.tokens_missing:
+            raise RestoreStrictError(
+                "DOCX response does not match the manifest tokens."
+            )
+        restored = _restore_docx_projection(llm_response, known, value_map)
+        try:
+            result.docx_bytes = verified_docx_bytes(restored)
+        except DocxError as exc:
+            raise RestoreError(str(exc)) from None
+        result.restored_text = restored
+        return result
+
     for token in sorted(result.tokens_missing):
         result.warnings.append(f"Token missing from LLM response: {token}")
 
@@ -480,6 +517,27 @@ def restore_text(
     restored = _substitute(llm_response, known, value_map)
     result.restored_text = restored
     return result
+
+
+def _restore_docx_projection(
+    text: str, known: dict[str, list[tuple[int, int]]], values: dict[str, str]
+) -> str:
+    size = len(text.encode("utf-8"))
+    try:
+        for token, occurrences in known.items():
+            value = values[token]
+            if "\n" in value:
+                raise RestoreError(
+                    "A restoration value crosses a DOCX paragraph boundary."
+                )
+            if len(value) > MAX_DOCX_TEXT_BYTES:
+                raise RestoreError("Restored DOCX text exceeds the byte limit.")
+            size += len(occurrences) * (len(value.encode("utf-8")) - len(token) - 2)
+    except UnicodeError:
+        raise RestoreError("Invalid Unicode in a DOCX restoration value.") from None
+    if size > MAX_DOCX_TEXT_BYTES:
+        raise RestoreError("Restored DOCX text exceeds the byte limit.")
+    return _TOKEN_CANDIDATE_RE.sub(lambda match: values[match.group(1)], text)
 
 
 def write_restored(

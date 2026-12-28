@@ -646,7 +646,7 @@ def _cmd_prepare_pdf(args: argparse.Namespace) -> int:
         print("Error: PDF preparation requires local paths.", file=sys.stderr)
         return 3
     try:
-        text = review_pdf(Path(args.file), confirm_pdf_review)
+        text, _ = review_pdf(Path(args.file), confirm_pdf_review)
     except PdfInputError as exc:
         print(f"BLOCKED: {exc}", file=sys.stderr)
         return 3

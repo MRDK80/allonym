@@ -27,12 +27,14 @@ _NETWORK = "//synthetic-host/synthetic-share"
 
 @pytest.fixture(autouse=True)
 def synthetic_pdf_reader(monkeypatch: pytest.MonkeyPatch) -> None:
-    def review_pdf(path: Path, review: Callable[[PdfReview], bool]) -> str:
+    def review_pdf(
+        path: Path, review: Callable[[PdfReview], bool],
+    ) -> tuple[str, Path]:
         assert path.name == "synthetic-private-source.pdf"
         snapshot = PdfReview(png=b"synthetic raster", transcript=_SOURCE)
         if review(snapshot) is not True:
             raise PdfInputError("Local PDF review was not confirmed.")
-        return snapshot.transcript
+        return snapshot.transcript, path.parent
 
     monkeypatch.setattr("allonym.pdf_review.review_pdf", review_pdf)
 

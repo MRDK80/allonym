@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from allonym.local_document import is_local_document_path, read_local_document
+from allonym.local_ocr_temp import OCRTempError, require_local_ocr_temp
 from allonym.local_worker import LocalWorkerError, run_local_worker
 from allonym.pdf_profile import MAX_PDF_BYTES
 
@@ -61,10 +62,16 @@ def _review_packet(packet: bytes) -> PdfReview:
     return PdfReview(png, transcript)
 
 
-def review_pdf(path: Path, review: Callable[[PdfReview], bool]) -> str:
-    """Approve only the full rendered page and transcript from one file snapshot."""
+def review_pdf(path: Path, review: Callable[[PdfReview], bool]) -> tuple[str, Path]:
+    """Return the confirmed transcript and the verified local temporary root."""
     if not callable(review):
         raise PdfInputError("Local PDF review is required.")
+    try:
+        temp_root = require_local_ocr_temp()
+    except OCRTempError:
+        raise PdfInputError(
+            "Digital PDF requires a verified local temporary directory."
+        ) from None
     snapshot = _read_pdf(path)
     try:
         packet = run_local_worker(
@@ -74,6 +81,7 @@ def review_pdf(path: Path, review: Callable[[PdfReview], bool]) -> str:
             limit=_LENGTH_BYTES + _MAX_TRANSCRIPT_BYTES + _MAX_PNG_BYTES,
             failure="Digital PDF validation or local preview failed.",
             workspace_prefix="allonym-pdf-worker-",
+            temp_root=temp_root,
         )
     except LocalWorkerError:
         raise PdfInputError(
@@ -89,4 +97,4 @@ def review_pdf(path: Path, review: Callable[[PdfReview], bool]) -> str:
         raise PdfInputError("Local PDF review was not confirmed.")
     if _read_pdf(path) != snapshot:
         raise PdfInputError("PDF input changed during review.")
-    return transcript
+    return transcript, temp_root

@@ -35,7 +35,8 @@ def test_pdf_review_compares_real_pdfium_text_and_renders_full_page(
             assert image.getextrema() != ((255, 255),) * len(image.getbands())
         return True
 
-    assert review_pdf(_source(tmp_path), accept) == "\n".join(_LINES)
+    transcript, _ = review_pdf(_source(tmp_path), accept)
+    assert transcript == "\n".join(_LINES)
     assert len(seen) == 1
     assert "case@example.test" not in repr(seen[0])
     assert seen[0].transcript == "\n".join(_LINES)
@@ -59,7 +60,8 @@ def test_review_callback_cannot_replace_the_verified_transcript(tmp_path: Path) 
         object.__setattr__(material, "transcript", "A different transcript")
         return True
 
-    assert review_pdf(_source(tmp_path), confirm) == "\n".join(_LINES)
+    transcript, _ = review_pdf(_source(tmp_path), confirm)
+    assert transcript == "\n".join(_LINES)
 
 
 def test_pdf_review_is_bound_to_the_source_snapshot(tmp_path: Path) -> None:

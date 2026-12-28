@@ -3,7 +3,7 @@
 [English](DEPENDENCIES.md) | [Русский](DEPENDENCIES.ru.md)
 
 Translation of: DEPENDENCIES.md  
-Reviewed against commit: 76febc1530ceb07daa8244bffe37d3d94998aa07
+Reviewed against commit: ddb2f56a851d17e8005c9b302673fe9ed4fac852
 Translation status: current
 
 Текущий состав установки закреплён в [pyproject.toml](../pyproject.toml).
@@ -59,6 +59,12 @@ HTTP proxy и адаптеры провайдеров остаются отде�
 описаны в [security-документации](SECURITY.md).
 
 ## Проверки
+
+[ADR-663](ADR-663-dependency-review.md) описывает ежемесячную проверку
+зависимостей и проверку перед каждым выпуском. На зафиксированном коммите
+установите базовый пакет, дополнение OCR и дополнение PDF в отдельных чистых
+окружениях. Для каждой комбинации платформы, версии Python и профиля сравните
+версии с предыдущим снимком и отметьте, какие комбинации проверены.
 
 `tests/test_installation_dependencies.py` фиксирует прямые базовые требования,
 состав extras и согласованность поддерживаемых Python с CI. Отдельный процесс

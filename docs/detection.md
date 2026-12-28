@@ -29,16 +29,11 @@ queries are not external-provider calls; see ADR-113. See the
 | --- | --- | --- |
 | `EMAIL` | Email addresses | HIGH |
 | `PHONE` | Russian/international telephone patterns | MEDIUM |
-| `HOST` | IPv4 addresses | HIGH |
+| `HOST` | IPv4 addresses and supported IPv6 addresses | HIGH |
 | `ENDPOINT` | HTTP/HTTPS URLs | HIGH |
 | `RESOURCE` | UNC, Windows drive and POSIX paths | HIGH |
 | `DATE` | YYYY-MM-DD, DD.MM.YYYY, DD/MM/YYYY | HIGH |
 | `AMOUNT` | Amounts with a currency symbol/word | MEDIUM |
-
-`HOST` detection is IPv4, not a promise to tokenize every IPv6 address. The
-independent output validator has its own IPv6/entropy checks and may block
-residual data the detector did not replace. Detection and validation scopes are
-not interchangeable.
 
 ### Internal secret findings
 
@@ -47,12 +42,43 @@ Secret values are not exposed in the public entity model:
 | secret_kind | Pattern examples |
 | --- | --- |
 | `PASSWORD` | password/passwd assignment |
-| `API_TOKEN` | api_token/api_key assignment |
+| `API_TOKEN` | api_token/api_key assignment or a supported Bearer credential |
 | `PRIVATE_KEY` | PEM private-key header |
 | `CONNECTION_STRING` | Server/Database connection-string pattern |
 
 These are pattern classes, not exhaustive recognition of secrets. Multiline or
 unknown formats and passwords outside keyword patterns can be missed.
+
+<a id="network-coverage"></a>
+### Network identifiers and Bearer coverage
+
+[ADR-561](ADR-561-ipv6-and-bearer-intake.md) defines early recognition of
+supported IPv6 addresses and Bearer credentials. [ADR-562](ADR-562-public-endpoint-notation.md)
+defines a narrow exception for public demonstration notation.
+
+Verification SHA: `dffe736c1f2d5ec2e6951e673d4e499bf97db1a0`. These synthetic
+inputs gave the same outcomes in plain text and as string values in JSON
+and YAML with an explicitly selected format for `prepare`. The adjacent public
+field in both structured formats retained its value. Detection results are from
+`allonym detect`, which reads the source as text and reports finding metadata.
+The preparation results use default detector and routing settings.
+
+| Synthetic input or field value | Finding from `detect` | Outcome from `prepare` |
+| --- | --- | --- |
+| `192.0.2.17` | `HOST` | Replaced by `[HOST_1]` |
+| `2001:db8::1` | `HOST` | `BLOCKED`, no protected output |
+| `https://example.test/public` | `ENDPOINT` | Replaced by `[ENDPOINT_1]` |
+| `https://[2001:db8::1]:8443/status` | `HOST` on the IPv6 address | `BLOCKED`, no protected output |
+| Bearer credential in an `Authorization` header | `HOST` with `secret_kind: API_TOKEN` | `BLOCKED`, no protected output |
+| `hxxps://example.test/public` | No finding | Preserved as written |
+| `Bearer example.` | No finding | Preserved as written |
+
+The documented IPv6 profile covers complete supported addresses, including
+compressed and bracketed notation. Interface zones and CIDR are outside
+that profile. Public demonstration notation is limited to the exact host and
+path, with the boundaries defined in ADR-562. The independent output validator
+can still refuse a document even when the detector lists no findings. Review
+all protected text before sharing it. See the [synthetic regression tests](../tests/test_detection_validation_gaps.py).
 
 ### YAML dictionary entities
 

@@ -17,9 +17,7 @@ Translation status: current
 вашему Python-проекту. Для Library API используйте отдельный venv с pip.
 Установка требует доступа к PyPI; не отключайте TLS и не
 используйте sudo. Диагностика doctor не отправляет внешних сетевых запросов.
-Установка пакета не создаёт ключ в системном keyring и профиль подписи.
-Настройте их явно в доверенной локальной учётной записи по
-[инструкции первого запуска](../README.ru.md#первый-запуск) до подготовки данных.
+Для подписанных операций настройте профиль и ключи по [примеру первого запуска](#первый-запуск-после-установки).
 
 <!-- pgw-section: cli-install -->
 ## CLI через pipx
@@ -130,6 +128,123 @@ if ($LASTEXITCODE -ne 0) { throw 'describe failed' }
 & $VenvPython -B -m allonym doctor
 if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
 ```
+
+## Первый запуск после установки
+
+Для настройки используйте абсолютный путь `VenvPython` из примера установки
+в venv. Создайте это окружение, даже если CLI уже установлен через pipx.
+Перейдите в новый пустой локальный каталог под управлением владельца.
+На Windows проверьте ACL каталога до запуска, чтобы доступ к профилю был
+ограничен владельцем. Используйте доверенную локальную учётную запись с
+[поддерживаемым системным keyring](SECURITY.md#key-handling-and-rotation).
+Оба примера используют одни и те же синтетические данные и профиль подписи.
+
+Сохраните следующий код как `setup-example.py` в пустом каталоге. Он создаёт
+профиль подписи в отдельном каталоге, YAML детектора и входной текст. YAML
+с проверкой только EMAIL предназначен для этой синтетической проверки.
+Для своих документов выберите подходящую конфигурацию детектора. Код
+инициализации использует внутренний модуль подписи установленной версии.
+Запустите его один раз.
+
+```python
+from pathlib import Path
+
+from allonym.signing_keys import SigningKeys
+
+root = Path.cwd()
+profile = root / "signing-profile"
+profile.mkdir(mode=0o700)
+keys = SigningKeys(profile)
+keys.activate(keys.stage_rotation())
+
+(root / "entities.yaml").write_text("enabled_regex_types: [EMAIL]\n", encoding="utf-8")
+(root / "input.txt").write_text("Contact user@example.com", encoding="utf-8")
+```
+
+В Bash выполните `"$VenvPython" setup-example.py`, в PowerShell —
+`& $VenvPython setup-example.py`. Продолжайте после успешной инициализации.
+
+Если активного ключа шифрования манифеста ещё нет, создайте его один раз.
+В Bash выполните `"$VenvPython" -m allonym key create`, в PowerShell —
+`& $VenvPython -m allonym key create`. Существующий ключ используйте повторно.
+Храните профиль, ключи и артефакты локально. При последующем восстановлении
+указывайте тот же профиль.
+
+### CLI
+
+Команды выполняют локальное восстановление с защищённым текстом в роли
+ответа. Сетевой запрос не нужен. Если используете CLI из pipx, можете заменить
+запуск `VenvPython -m allonym` на путь `Allonym` из примера установки через pipx.
+
+Linux (Bash)
+
+```bash
+set -e
+"$VenvPython" -m allonym prepare "$PWD/input.txt" --out "$PWD/cli-artifacts" \
+  --signing-profile "$PWD/signing-profile" --config "$PWD/entities.yaml"
+"$VenvPython" -m allonym restore "$PWD/cli-artifacts/prompt.txt" \
+  --route "$PWD/cli-artifacts/route.json" --signing-profile "$PWD/signing-profile" \
+  --out "$PWD/restored.txt"
+cmp "$PWD/input.txt" "$PWD/restored.txt"
+```
+
+Windows (PowerShell)
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Root = $PWD.Path
+$ProfileDir = Join-Path $Root 'signing-profile'
+$Entities = Join-Path $Root 'entities.yaml'
+$InputFile = Join-Path $Root 'input.txt'
+$Artifacts = Join-Path $Root 'cli-artifacts'
+$Restored = Join-Path $Root 'restored.txt'
+& $VenvPython -m allonym prepare $InputFile --out $Artifacts --signing-profile $ProfileDir --config $Entities
+if ($LASTEXITCODE -ne 0) { throw 'prepare failed' }
+& $VenvPython -m allonym restore (Join-Path $Artifacts 'prompt.txt') `
+    --route (Join-Path $Artifacts 'route.json') --signing-profile $ProfileDir --out $Restored
+if ($LASTEXITCODE -ne 0) { throw 'restore failed' }
+if ((Get-FileHash $InputFile).Hash -ne (Get-FileHash $Restored).Hash) {
+    throw 'Unexpected restored text'
+}
+```
+
+### Library API
+
+Сохраните как `library-example.py` в том же каталоге и запустите
+`"$VenvPython" library-example.py` в Bash или
+`& $VenvPython library-example.py` в PowerShell. При успехе скрипт печатает
+`Round trip OK` и освобождает рабочие артефакты через `discard`.
+
+```python
+from pathlib import Path
+
+from allonym import GatewayConfig, PrivacyGateway
+
+root = Path.cwd()
+original = (root / "input.txt").read_text(encoding="utf-8")
+gateway = PrivacyGateway(
+    GatewayConfig(
+        signing_profile_dir=root / "signing-profile",
+        entities_config_path=root / "entities.yaml",
+        workspace_dir=root / "api-artifacts",
+    )
+)
+prepared = gateway.prepare(original)
+try:
+    # Use the protected text as a synthetic local reply.
+    if prepared.token_count != 1 or "user@example.com" in prepared.text:
+        raise RuntimeError("Unexpected protected text")
+    restored = gateway.restore(prepared.text, context=prepared.context)
+    if restored.text != original:
+        raise RuntimeError("Unexpected restored text")
+    print("Round trip OK")
+finally:
+    gateway.discard(prepared.context)
+```
+
+При пропуске профиля подписанная операция завершится ошибкой, даже если
+пользовательский профиль уже существует. Подготовка также требует доступный
+YAML детектора. В обоих примерах он указан явно. См. [ADR-659](ADR-659-installed-profile.md).
 
 <!-- pgw-section: maintenance -->
 ## Обновление и удаление

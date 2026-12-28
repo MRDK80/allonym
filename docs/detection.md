@@ -179,6 +179,38 @@ Windows `C:\path\to\file` and POSIX `/opt/app/data/file` can be recognized regar
 of the host OS. CI uses Ubuntu/Windows; recognition of POSIX/macOS-style text is
 not proof of a macOS runtime CI matrix.
 
+<a id="resource-coverage"></a>
+### Path coverage and local restoration
+
+Verification SHA: `ed4cdc9d851a7cc28915a538d8a672265c5fe335`. The table
+compares synthetic inputs in plain text and as string values in JSON and YAML.
+Preparation used default routing and an explicit format for each document.
+
+| Input or string value | Finding from `detect` | Outcome from `prepare` |
+| --- | --- | --- |
+| `\\synth-server\share\docs\report.txt` | `RESOURCE` in text and YAML; no finding in the tested JSON serialization | `[RESOURCE_1]` in all three formats |
+| `C:\SyntheticData\report.txt` | `RESOURCE` in text and YAML; no finding in the tested JSON serialization | `[RESOURCE_1]` in all three formats |
+| `/opt/synthetic-app/config/settings.yaml` | `RESOURCE` | `[RESOURCE_1]` |
+| `https://example.test/public/files` | `ENDPOINT` | `[ENDPOINT_1]` |
+| `15/04/2026` | `RESOURCE` on `/04/2026` | Text: `15[RESOURCE_1]`; JSON/YAML: `BLOCKED`, no protected output |
+| `2026-04-15` | `DATE` | `[DATE_1]` |
+| `3/4` | No finding | Preserved as written |
+
+`detect` reads raw source text, including escaped backslashes in JSON.
+Structured preparation analyzes decoded string values. In the slash-date
+example, `RESOURCE` takes priority over `DATE` on the overlapping range.
+Structured preparation refuses the scalar when the selected findings leave
+part of the required range uncovered. The two-segment POSIX rule therefore still
+allows this overlap.
+
+With an unchanged protected response, signed local `restore` returned the
+original text exactly and restored the JSON/YAML structure, scalar types and
+decoded values. The checks use synthetic path strings and do not open those
+files or shares. Review the entire protected output before sharing it.
+See the [cross-platform tests](../tests/test_detector_crossplatform.py),
+[Library API](LIBRARY_API.md#structured-json) and
+[overlap rules](#overlap-resolution).
+
 ## Limits and false negatives
 
 Regex does not verify that a domain, telephone number or other object exists.

@@ -157,7 +157,10 @@ matching the narrow [ADR-598 profile](ADR-598-local-pdf-text.md). Install the
 optional `allonym[pdf]` extra for local extraction and rendering. The first
 profile covers one visible RU/EN text column using the fixed font and a single
 PDF revision. Scans and mixed text/image pages are refused. Office exports
-are accepted only when they match this specific profile.
+are accepted only when they match this specific profile. A temporary root
+that cannot be verified as local causes `DetectionError` with status `BLOCKED`
+before the source is read. The default result workspace uses the verified root.
+See [ADR-657](ADR-657-local-digital-pdf-temp.md).
 
 The caller supplies a trusted local callback receiving a `PdfReview` with
 `png` (the complete rendered page) and `transcript` (the verified source text).

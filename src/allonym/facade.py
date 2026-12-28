@@ -338,11 +338,13 @@ class PrivacyGateway:
         ):
             raise ConfigurationError("PDF preparation requires local paths.")
         try:
-            text = review_pdf(path, review)
+            text, temp_root = review_pdf(path, review)
         except PdfInputError as exc:
             raise DetectionError(str(exc), status="BLOCKED") from None
         try:
-            return self._prepare(text, "text", correlation_id, local_pdf=True)
+            return self._prepare(
+                text, "text", correlation_id, local_pdf=True, temp_root=temp_root,
+            )
         except DetectionError as exc:
             raise DetectionError(
                 "PDF transcript preparation was refused.", status=exc.status,
@@ -857,8 +859,8 @@ class PrivacyGateway:
         context_base = _trust.canonical_path(context._base_dir)
         configured_base = self._config.workspace_dir
         if configured_base is None:
-            # OCR derives its base without probing tempfile's defaults. Derive
-            # that base again from the environment, never from the context.
+            # OCR and digital PDF use a verified base. Derive it again from the
+            # environment, independently of the untrusted context.
             try:
                 ocr_base = require_local_ocr_temp()
             except OCRTempError:

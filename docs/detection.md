@@ -99,9 +99,9 @@ that preparation can produce a payload. Conflicting marks, disallowed routing
 or a failed independent check refuse preparation without a protected payload.
 At the verified SHA the independent check refuses the tested JSON/YAML
 fields `секретный_показатель` and `внутр_показатель` with `"62,5 %"`, and
-`private_duration` and `internal_duration` with `"17 days"`. It recognizes
-these keys but also refuses them with an empty string. Review the complete
-protected text before every handoff.
+`private_duration` and `internal_duration` with `"17 days"`. The contextual
+rules recognize these keys. The independent check refuses them even with
+an empty string. Review the complete protected text before every handoff.
 
 <a id="financial-identifiers"></a>
 ### Tax and banking identifiers

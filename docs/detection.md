@@ -62,8 +62,46 @@ not NER. `DOCUMENT` is additionally detected only under the explicit private
 text labels and JSON/YAML field names in [ADR-519](ADR-519-explicit-document-context.md).
 The entire marked value, including indented continuation lines or a structured
 multiline scalar, is one finding. Public document numbers are not inferred from
-their shape. `METRIC` and `DURATION` exist in EntityType but have no current
-detectors.
+their shape.
+
+<a id="contextual-coverage"></a>
+### Contextual coverage for names, metrics and durations
+
+[ADR-556](ADR-556-contextual-residual-protection.md) defines explicit private
+labels for `PERSON`, `METRIC` and `DURATION`. An unlisted name can receive a
+`PERSON` token with a supported private label. A name, a percentage or a
+time unit alone does not activate these rules. Dictionary and other
+detectors still apply to public and unmarked values.
+
+Verification SHA: `66378249a26d9c178623e466ea0e72322f4de0a4`. The examples use
+synthetic inputs, default detector and routing options and an empty dictionary.
+Each public control kept its value in the tested case. Coverage on real data
+was not measured.
+
+| Type and evidence | Text that produces a token | Public text with the same value | JSON/YAML string fields that produce a token | Public field alongside |
+| --- | --- | --- | --- | --- |
+| `PERSON` ([tests](../tests/test_private_person_context.py)) | `Private internal person: Fictional Arden` / `Секретный internal person: Вымышленная Соколова` → `[PERSON_1]` | `Public example: Fictional Arden` / `Public example: Вымышленная Соколова` | `private_person` with `"Fictional Arden"` / `секретное_лицо` with `"Вымышленная Соколова"` | `public_person` with `"Story Character"` / `"Героиня Рассказа"` |
+| `METRIC` ([tests](../tests/test_private_metric_context.py)) | `Private metric: 62.5%` / `Внутренний показатель: 62,5 %` → `[METRIC_1]` | `Public tutorial: 62.5%` / `Публичный пример: 62,5 %` | `private_metric` with `"62.5%"` / `internal_metric` with `"62,5 %"` | `public_metric` with `"44%"` / `"44 %"` |
+| `DURATION` ([tests](../tests/test_private_duration_context.py)) | `Private duration: 17 days` / `Внутренний срок реакции: 17 дней` → `[DURATION_1]` | `Public tutorial: 17 days` / `Публичный пример: 17 дней` | `секретный_срок` with `"17 days"` / `внутр_срок` with `"17 дней"` | `public_duration` with `"4 hours"` / `"4 часа"` |
+
+Text rules use a supported label at the start of a line followed by a colon.
+They cover one value on that line and preserve the label and final period.
+For JSON/YAML, explicitly select the format at preparation time. The
+structured rules act on exact private field names, matched without regard
+to case, and protect the decoded nonempty string, including internal
+newlines. An empty string produces no contextual token. Numbers, booleans,
+null and containers under those private keys are refused.
+
+`allonym detect` scans text and reports findings as metadata. Structured-field
+rules run in `prepare` with the explicit JSON/YAML format, including through
+the [Library API](LIBRARY_API.md). A finding in diagnostics does not establish
+that preparation can produce a payload. Conflicting marks, disallowed routing
+or a failed independent check refuse preparation without a protected payload.
+At the verified SHA the independent check refuses the tested JSON/YAML
+fields `секретный_показатель` and `внутр_показатель` with `"62,5 %"`, and
+`private_duration` and `internal_duration` with `"17 days"`. The contextual
+rules recognize these keys. The independent check refuses them even with
+an empty string. Review the complete protected text before every handoff.
 
 <a id="financial-identifiers"></a>
 ### Tax and banking identifiers

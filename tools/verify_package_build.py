@@ -12,7 +12,8 @@
 * состав пакета, установленный CLI и синтетический API round trip;
 * отсутствие изменений tracked checkout.
 
-Все артефакты создаются только внутри каталога, переданного в --temp-root.
+Каждый запуск создаёт свой каталог внутри --temp-root. Успешные результаты
+остаются в этом каталоге, а при ошибке удаляются только данные этого запуска.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import textwrap
 import tomllib
 import zipfile
@@ -650,18 +652,33 @@ def main(argv: list[str] | None = None) -> int:
     build_pin: str = args.build_pin
     setuptools_pin: str = args.setuptools_pin
 
-    repo_root = Path.cwd().resolve()
+    repo_root = Path(__file__).resolve().parents[1]
     init_path = repo_root / INIT_RELPATH
     if not init_path.is_file():
         raise BuildGateError(f"не найден {INIT_RELPATH}")
 
     mode = "boundary" if setuptools_pin else "normal"
-    temp_root = Path(temp_root_arg).resolve() / f"{BUILD_DIR_PREFIX}-{mode}"
-    if temp_root.exists():
-        shutil.rmtree(temp_root)
-    temp_root.mkdir(parents=True)
+    parent = Path(temp_root_arg).resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    temp_root = parent / f"{BUILD_DIR_PREFIX}-{mode}"
+    # Keep the artifact path expected by the release workflow on a fresh root.
+    try:
+        temp_root.mkdir()
+    except FileExistsError:
+        temp_root = Path(tempfile.mkdtemp(prefix=f"{temp_root.name}-", dir=parent))
 
-    expected = canonical_version(init_path)
+    try:
+        verify_build(repo_root, temp_root, mode, build_pin, setuptools_pin)
+    except BaseException:
+        shutil.rmtree(temp_root, ignore_errors=True)
+        raise
+    return 0
+
+
+def verify_build(
+    repo_root: Path, temp_root: Path, mode: str, build_pin: str, setuptools_pin: str,
+) -> None:
+    expected = canonical_version(repo_root / INIT_RELPATH)
     print(f"режим                : {mode}")
     print(f"canonical version    : {expected}")
     print(f"каталог артефактов   : {temp_root}")
@@ -744,7 +761,6 @@ def main(argv: list[str] | None = None) -> int:
         f"build gate ({mode}) пройден: версия {expected}, "
         f"SPDX {facts.license_expression}"
     )
-    return 0
 
 
 if __name__ == "__main__":

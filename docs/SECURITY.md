@@ -100,6 +100,14 @@ See [ADR-660](ADR-660-routing-config.md).
    and [routing example](../config.example/routing.yaml). Test it with synthetic
    data before using it with your own inputs.
 
+### Plain-text input limit reference
+
+The [safety example](../config.example/safety.yaml) is a reference file.
+Its `max_input_bytes` records the built-in limit of 524,288 bytes (512 KiB)
+for plain-text file and stdin reads in the CLI, measured before decoding.
+Allonym does not load this file. To configure detection or routing, use the
+corresponding YAML profile linked above.
+
 ## Artifact-pair integrity
 
 Prepare publishes the manifest, protected prompt, detached signature and route

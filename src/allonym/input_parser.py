@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -19,8 +21,7 @@ from allonym.models import (
 )
 from allonym.structured_document import StructuredFormat
 
-# Консервативный лимит по умолчанию — 512 КБ.
-# Значение также задаётся в config.example/safety.yaml (max_input_bytes).
+# Built-in default: 512 KiB. config.example/safety.yaml documents this value.
 _DEFAULT_MAX_BYTES: int = 524_288
 
 
@@ -64,10 +65,10 @@ def read_structured_input(
         if path is None:
             raw = sys.stdin.buffer.read(MAX_JSON_BYTES + 1)
         else:
+            nonregular_message = f"{label} input must be a regular file."
             if not path.is_file():
-                raise InputError(f"{label} input must be a regular file.")
-            with path.open("rb") as stream:
-                raw = stream.read(MAX_JSON_BYTES + 1)
+                raise InputError(nonregular_message)
+            raw = _read_opened_file(path, MAX_JSON_BYTES, nonregular_message)
     except OSError:
         raise InputError(f"Could not read {label} input.") from None
 
@@ -97,6 +98,26 @@ def _validate_encoding(encoding: str) -> None:
         )
 
 
+def _read_opened_file(path: Path, max_bytes: int, nonregular_message: str) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise InputError(nonregular_message)
+
+        # A regular-file read can return short. Probe for EOF or one byte over
+        # the limit without buffering beyond what the caller asked to read.
+        data = bytearray()
+        while len(data) <= max_bytes:
+            block = os.read(fd, max_bytes + 1 - len(data))
+            if not block:
+                break
+            data.extend(block)
+        return bytes(data)
+    finally:
+        os.close(fd)
+
+
 def _read_file(path: Path, *, encoding: str, max_bytes: int) -> InputText:
     if path.suffix.lower() != ".txt":
         raise UnsupportedInputError(
@@ -104,10 +125,15 @@ def _read_file(path: Path, *, encoding: str, max_bytes: int) -> InputText:
         )
 
     try:
-        file_size = path.stat().st_size
+        file_info = path.stat()
     except OSError as exc:
         raise InputError(f"Cannot access file: {path.name!r}.") from exc
 
+    nonregular_message = "Text input must be a regular file."
+    if not stat.S_ISREG(file_info.st_mode):
+        raise InputError(nonregular_message)
+
+    file_size = file_info.st_size
     if file_size > max_bytes:
         raise InputError(
             f"File {path.name!r} exceeds size limit "
@@ -115,8 +141,7 @@ def _read_file(path: Path, *, encoding: str, max_bytes: int) -> InputText:
         )
 
     try:
-        with path.open("rb") as stream:
-            raw = stream.read(max_bytes + 1)
+        raw = _read_opened_file(path, max_bytes, nonregular_message)
     except OSError as exc:
         raise InputError(f"Cannot read file: {path.name!r}.") from exc
 

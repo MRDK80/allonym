@@ -69,11 +69,45 @@ controls rather than a POSIX chmod guarantee.
 
 ## Routing configuration
 
-Routing YAML uses only `yaml.safe_load` (ADR-10). Unknown top-level/rules keys
-raise `ConfigurationError`. Configuration cannot disable secret checking:
-`tokenize` and `block_unconditionally` may not intersect (ADR-11). An absent
-routing config uses safe defaults, not an error. This is not a blanket statement
-that every configuration loader has the routing schema.
+Detector and routing profiles use `yaml.safe_load` (ADR-10) after checking keys
+and references. Unknown fields raise `ConfigurationError`. Secret checking
+remains mandatory, and `tokenize` and `block_unconditionally` may not intersect
+(ADR-11).
+
+Omit CLI `--routing` or set Library API `GatewayConfig.routing_config_path` to
+`None` to use the built-in defaults. An explicitly selected missing, unreadable,
+or invalid routing file causes a configuration error before protected artifacts
+are published. For callers that used a missing path to select defaults, remove
+the option or pass `None`. To apply custom rules, supply a valid UTF-8 routing file.
+See [ADR-660](ADR-660-routing-config.md).
+
+### Migrate detector and routing profiles
+
+1. Save each profile as one UTF-8 YAML mapping. A leading BOM and CRLF line
+   endings are accepted. Replace empty and comment-only files and root `null`
+   with `{}` to select field defaults. Remove `rules: null` or use `rules: {}`.
+   Omit optional fields to inherit their defaults.
+2. Expand YAML merge keys (`<<`) into explicit mappings, keep one intended
+   value for each key and replace recursive references. Ordinary nonrecursive
+   anchors and aliases still work. Remove unsupported fields and correct typos.
+3. Use booleans for `overwrite` and `financial_identifiers` and nonblank strings
+   for `output_dir` and `local_ner.model_dir`. Use lists of supported identifiers
+   for `enabled_regex_types`, `rules.tokenize` and `rules.block_unconditionally`.
+   Detector dictionary groups must be unique regardless of case, and each
+   must contain a list of nonblank strings. Quote string values such as `"001"`
+   and `"on"` so YAML interprets them as strings.
+4. Compare the updated profile with the [detector example](../config.example/entities.yaml)
+   and [routing example](../config.example/routing.yaml). Test it with synthetic
+   data before using it with your own inputs.
+
+### Plain-text input limit reference
+
+The [safety example](../config.example/safety.yaml) is a reference file.
+Its `max_input_bytes` records the built-in limit of 524,288 bytes (512 KiB)
+for plain-text file and stdin reads in the CLI, measured before decoding.
+Allonym does not load this file automatically. If you pass it as a detector
+or routing profile, Allonym rejects it because neither profile accepts
+`max_input_bytes`. Use the corresponding YAML example linked above.
 
 ## Artifact-pair integrity
 

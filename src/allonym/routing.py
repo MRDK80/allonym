@@ -7,7 +7,7 @@
 Загрузка YAML производится ТОЛЬКО через yaml.safe_load.
 Неизвестные ключи верхнего уровня и секции rules — явная ошибка.
 Попытка разрешить пропуск секретов через конфиг — ошибка конфигурации.
-Отсутствие файла конфигурации — работа на безопасных умолчаниях.
+Если путь не задан, используются безопасные умолчания.
 
 Схема конфига (src/allonym/routing.py:RoutingConfig):
 
@@ -38,6 +38,7 @@ from typing import Any
 
 import yaml
 
+from allonym.config_yaml import config_load_errors, load_config_yaml
 from allonym.financial import FINANCIAL_TYPES
 from allonym.models import ConfigurationError, EntityType
 
@@ -113,10 +114,11 @@ def _validate_entity_type_list(values: Any, field_name: str) -> list[str]:
     return result
 
 
+@config_load_errors
 def load_routing_config(path: Path | None) -> RoutingConfig:
     """Загрузить и провалидировать конфигурацию маршрутизации из YAML.
 
-    Если path is None или файл отсутствует — возвращает безопасные умолчания.
+    Если path is None, возвращает безопасные умолчания.
     Использует ТОЛЬКО yaml.safe_load.
     Неизвестные ключи — явная ошибка ConfigurationError.
     Попытка ослабить проверку секретов — ошибка ConfigurationError (fail closed).
@@ -128,27 +130,23 @@ def load_routing_config(path: Path | None) -> RoutingConfig:
         RoutingConfig с загруженными или умолчательными значениями.
 
     Raises:
-        ConfigurationError: Ошибка формата, неизвестные ключи или
+        ConfigurationError: Ошибка чтения, формата, неизвестные ключи или
                             попытка ослабить безопасность.
     """
-    if path is None or not path.exists():
+    if path is None:
         return RoutingConfig()
 
     try:
         raw_text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise ConfigurationError(f"Cannot read config file {path}: {exc}") from exc
 
     try:
-        data = yaml.safe_load(raw_text)
-    except yaml.YAMLError as exc:
+        data = load_config_yaml(raw_text)
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
         raise ConfigurationError(
             f"Malformed YAML in config file {path}: {exc}"
         ) from exc
-
-    if data is None:
-        # Пустой файл — умолчания
-        return RoutingConfig()
 
     if not isinstance(data, dict):
         raise ConfigurationError(
@@ -171,6 +169,8 @@ def load_routing_config(path: Path | None) -> RoutingConfig:
             raise ConfigurationError(
                 f"output_dir must be a string, got {type(val).__name__!r}"
             )
+        if not val.strip() or "\0" in val:
+            raise ConfigurationError("output_dir must be a non-empty path.")
         cfg.output_dir = val
 
     if "overwrite" in data:
@@ -183,8 +183,6 @@ def load_routing_config(path: Path | None) -> RoutingConfig:
 
     if "rules" in data:
         rules = data["rules"]
-        if rules is None:
-            rules = {}
         if not isinstance(rules, dict):
             raise ConfigurationError(
                 f"rules must be a YAML mapping, got {type(rules).__name__!r}"

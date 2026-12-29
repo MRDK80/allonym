@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 7c4fdd9c5a5afb9616c118d11495c38d22aab434
+Reviewed against commit: e31f1ea7fd181101a1344c6935c9792fd7f46f8a
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -119,51 +119,9 @@ PowerShell команды без изменения shell profile, bootstrap pip
 
 ## Первый запуск
 
-Пример ниже запускается из отдельного checkout репозитория с каталогом
-`examples`; pipx и wheel не устанавливают repository examples. См.
-[инструкцию установки](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md) для выбора CLI и Library API
-окружения. Для CLI key-команды используйте установленный `allonym`, а Python-пример
-выполняйте интерпретатором venv с установленным Library API.
+В [инструкции первого запуска](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#первый-запуск-после-установки) показаны CLI и Library API из пустого каталога. Подготовка использует явно выбранный профиль подписи и YAML детектора. Для восстановления укажите тот же профиль.
 
-Выберите постоянный каталог профиля подписи вне каталога артефактов. Разрешите
-запись только владельцу, на Windows настройте ACL. Один раз инициализируйте
-профиль в доверенной локальной среде с поддерживаемым системным keyring.
-Пример оператора использует модуль подписи этой версии:
-
-```python
-from pathlib import Path
-from allonym.signing_keys import SigningKeys
-
-profile = Path("signing-profile")
-profile.mkdir(mode=0o700)
-keys = SigningKeys(profile)
-keys.activate(keys.stage_rotation())
-```
-
-Храните каталог локально. После перезапуска укажите тот же профиль. Для старого
-архива с проверенным происхождением явно укажите `--legacy-unsigned` при
-конкретном вызове restore. Режим принимает только route версий 1.0–1.2.
-
-```bash
-allonym key create
-python examples/01_quickstart.py
-```
-
-`allonym key create` создаёт активный ключ в системном keyring. Без ключа пример
-завершится ошибкой хранилища — это ожидаемое fail-closed поведение. Пример
-выполняет цикл `prepare` -> локальный детерминированный ответ -> `restore` ->
-`discard`, не обращается к сети и использует только синтетические данные.
-
-Ожидаемый вывод:
-
-```text
-tokens_prepared=<N>
-tokens_restored=<N>
-tokens_missing=0
-protected_leak_free=True
-roundtrip_exact=True
-workspace_clean=True
-```
+Из checkout репозитория также можно запустить [пример quickstart](https://github.com/MRDK80/allonym/blob/main/examples/01_quickstart.py). Для конкретного старого неподписанного архива с проверенным происхождением укажите `--legacy-unsigned` при вызове CLI restore. Режим принимает route версий 1.0–1.2.
 
 ## CLI
 
@@ -174,10 +132,11 @@ workspace_clean=True
 | `allonym restore` | Восстановление исходных значений из ответа LLM |
 | `allonym key` | Управление ключом: `create`, `status`, `rotate` |
 
-Минимальный сквозной цикл:
+Для рабочих документов подготовьте подходящий YAML детектора `entities.yaml`.
+В сквозном цикле CLI и библиотека получают путь к нему явно.
 
 ```bash
-allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
+allonym prepare --signing-profile ./signing-profile --config ./entities.yaml input.txt --out ./pgw_out
 # Вручную проверьте весь ./pgw_out/prompt.txt перед отправкой внешней модели.
 # Передайте только проверенный текст,
 # ответ сохранить в llm_reply.txt
@@ -218,7 +177,10 @@ allonym restore --signing-profile ./signing-profile llm_reply.txt --route ./pgw_
 from pathlib import Path
 from allonym import GatewayConfig, PrivacyGateway
 
-gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
+gateway = PrivacyGateway(GatewayConfig(
+    signing_profile_dir=Path("signing-profile"),
+    entities_config_path=Path("entities.yaml"),
+))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
 # Вручную проверьте весь prepared.text. Продолжайте только если его можно отправить.
@@ -236,6 +198,10 @@ gateway.discard(prepared.context)
 
 Схема не гарантирует успешную очистку при отказе приложения; ограничения
 cleanup и остальные гарантии определены в библиотечном контракте.
+
+При восстановлении обычного текста ответ и результат могут занимать до
+524 288 байт UTF-8 каждый. CLI учитывает BOM входного файла или stdin.
+Подробнее в [ADR-669](https://github.com/MRDK80/allonym/blob/main/docs/ADR-669-plain-text-restore-limits.md).
 
 ## Примеры
 

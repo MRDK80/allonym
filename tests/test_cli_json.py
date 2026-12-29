@@ -131,6 +131,46 @@ def test_prepare_configuration_error(capsys: pytest.CaptureFixture[str]) -> None
     assert _SECRET not in out.out
 
 
+@pytest.mark.parametrize(
+    "option,filename",
+    [
+        ("--routing", ""),
+        ("--routing", "missing.yaml"),
+        ("--routing", "invalid.yaml"),
+        ("--config", "invalid.yaml"),
+        ("--config", "duplicate.yaml"),
+    ],
+)
+def test_prepare_refuses_unusable_selected_config(
+    signing_profile: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], option: str, filename: str,
+) -> None:
+    source = tmp_path / "source.txt"
+    source.write_text("Contact user@example.com", encoding="utf-8")
+    (tmp_path / "invalid.yaml").write_bytes(b"output_dir: \xff\n")
+    (tmp_path / "duplicate.yaml").write_text(
+        "enabled_regex_types: [EMAIL]\nenabled_regex_types: [HOST]\n", encoding="utf-8",
+    )
+    output = tmp_path / "artifacts"
+    output.mkdir()
+    existing = output / "prompt.txt"
+    existing.write_bytes(b"Existing output")
+    selected = str(tmp_path / filename) if filename else ""
+    monkeypatch.setattr("allonym.cli.get_key", lambda: _KEY)
+
+    assert _run(
+        "--json", "prepare", str(source), "--signing-profile", str(signing_profile),
+        "--out", str(output), "--overwrite", option, selected,
+    ) == 3
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    error = _payload(captured.out)["error"]
+    assert error["code"] == error["type"] == "configuration_error"
+    assert list(output.iterdir()) == [existing]
+    assert existing.read_bytes() == b"Existing output"
+
+
 def test_restore_requires_out_before_reading(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

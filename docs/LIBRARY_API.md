@@ -157,7 +157,10 @@ matching the narrow [ADR-598 profile](ADR-598-local-pdf-text.md). Install the
 optional `allonym[pdf]` extra for local extraction and rendering. The first
 profile covers one visible RU/EN text column using the fixed font and a single
 PDF revision. Scans and mixed text/image pages are refused. Office exports
-are accepted only when they match this specific profile.
+are accepted only when they match this specific profile. A temporary root
+that cannot be verified as local causes `DetectionError` with status `BLOCKED`
+before the source is read. The default result workspace uses the verified root.
+See [ADR-657](ADR-657-local-digital-pdf-temp.md).
 
 The caller supplies a trusted local callback receiving a `PdfReview` with
 `png` (the complete rendered page) and `transcript` (the verified source text).
@@ -280,6 +283,17 @@ This accepts only 1.0–1.2 and never activates automatically.
   leaving unacceptable candidates unchanged.
 - A missing response token is not an error by itself; it increments `tokens_missing`.
 
+## Plain-text restore size limits
+
+For ordinary text, the response string supplied to `restore` and the restored
+text each have an inclusive limit of 524,288 bytes when encoded as UTF-8. A
+leading U+FEFF in the supplied string contributes to that count. These limits
+apply in both restoration modes, including explicitly selected legacy archives.
+An oversized response or result, or a response that cannot be encoded as UTF-8,
+raises `RestoreError` without returning plaintext. For an accepted input,
+strict token rejection takes precedence over the result size check.
+See [ADR-669](ADR-669-plain-text-restore-limits.md).
+
 ## Public exceptions
 
 | Class | Meaning |
@@ -292,8 +306,21 @@ This accepts only 1.0–1.2 and never activates automatically.
 | `RestoreError` | Invalid context or restoration cannot complete |
 | `StrictTokenError` | RestoreError subclass for unacceptable response tokens |
 
-Causes use `raise ... from exc`. Public messages exclude plaintext, key material,
-ciphertext, token names and manifest contents. This does not authorize exporting
+If `PrivacyGateway.prepare()` cannot load detector or routing settings, it
+raises `ConfigurationError` with the message `Invalid configuration.` When the
+YAML parser reports a reliable position, the message also includes the
+one-based line and column.
+
+For the same settings error, `prepare_image()`, `prepare_pdf()`,
+`prepare_pdf_scan()`, `prepare_docx()` and `prepare_xlsx()` raise
+`ConfigurationError` with a format-specific message and no parser position.
+For example, `prepare_pdf()` reports `PDF preparation configuration failed.`
+Use the exception class to handle these errors. See
+[ADR-661](ADR-661-configuration-diagnostics.md).
+
+Some exceptions chain the original cause with `raise ... from exc`.
+Public messages exclude plaintext, key material, ciphertext, token names and
+manifest contents. This does not authorize exporting
 an arbitrary traceback, internal exception cause or application diagnostics.
 
 ## Consumer error handling

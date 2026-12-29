@@ -39,6 +39,7 @@ from allonym.artifact_signing import (
     read_signed_route,
     signing_profile,
 )
+from allonym.config_yaml import ConfigLoadError
 from allonym.docx_document import (
     DocxError,
     is_local_docx_output,
@@ -197,7 +198,12 @@ def _report_exception(
                 rule.machine_error.public_type,
                 rule.machine_error.safe_message,
             )
-            message = rule.machine_error.safe_message if private else _human_error(exc)
+            if private:
+                message = rule.machine_error.safe_message
+            elif isinstance(exc, ConfigLoadError):
+                message = exc.public_message
+            else:
+                message = _human_error(exc)
             print(f"{rule.prefix}: {message}", file=sys.stderr)
             return rule.exit_code
     _record_machine_error("internal_error", "internal_error", "Internal error.")
@@ -646,7 +652,7 @@ def _cmd_prepare_pdf(args: argparse.Namespace) -> int:
         print("Error: PDF preparation requires local paths.", file=sys.stderr)
         return 3
     try:
-        text = review_pdf(Path(args.file), confirm_pdf_review)
+        text, _ = review_pdf(Path(args.file), confirm_pdf_review)
     except PdfInputError as exc:
         print(f"BLOCKED: {exc}", file=sys.stderr)
         return 3
@@ -802,7 +808,7 @@ def _prepare_document(
     local_pdf: bool = False,
     local_pdf_scan: bool = False,
 ) -> int:
-    routing_path = Path(args.routing) if args.routing else None
+    routing_path = Path(args.routing) if args.routing is not None else None
     try:
         routing_cfg = load_routing_config(routing_path)
     except ConfigurationError as exc:

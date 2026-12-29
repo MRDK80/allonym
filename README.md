@@ -110,51 +110,9 @@ There are no product NER, proxy or provider extras.
 
 ## First run
 
-The example below needs a separate repository checkout containing `examples`;
-pipx and wheel installations do not install repository examples. Use the
-[installation guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md) to choose CLI and library environments.
-Run the key command with the installed `allonym`, and the Python example with the
-interpreter of a venv containing the library.
+The [first-run guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#first-run-after-installation) shows the CLI and Library API from an empty directory. Prepare uses an explicitly selected signing profile and detector YAML. Select the same profile for restore.
 
-Choose a stable owner-controlled directory outside the artifact workspace for the
-signing profile. On Windows configure its ACL for the owner. Initialize it once
-in the trusted local environment with a supported system keyring. The following
-operator snippet uses the signing module shipped with this version:
-
-```python
-from pathlib import Path
-from allonym.signing_keys import SigningKeys
-
-profile = Path("signing-profile")
-profile.mkdir(mode=0o700)
-keys = SigningKeys(profile)
-keys.activate(keys.stage_rotation())
-```
-
-Keep this directory local. Use the same profile to restore after a restart.
-For an older archive of known provenance, select `--legacy-unsigned` on that
-restore invocation. This mode accepts only route versions 1.0–1.2.
-
-```bash
-allonym key create
-python examples/01_quickstart.py
-```
-
-`allonym key create` creates the active key in the system keyring. Without a key,
-the example fails with a key-store error: this is expected fail-closed behavior.
-The example runs `prepare` → a local deterministic response → `restore` →
-`discard`, uses only synthetic data and makes no network requests.
-
-Expected output:
-
-```text
-tokens_prepared=<N>
-tokens_restored=<N>
-tokens_missing=0
-protected_leak_free=True
-roundtrip_exact=True
-workspace_clean=True
-```
+From a repository checkout, you can also run the [quickstart example](https://github.com/MRDK80/allonym/blob/main/examples/01_quickstart.py). For a specific unsigned archive of known provenance, use `--legacy-unsigned` on that CLI restore invocation. It accepts route versions 1.0–1.2.
 
 ## CLI
 
@@ -164,10 +122,11 @@ The key-management operations are `create`, `status` and `rotate` under `allonym
 The `pgw` command remains a compatibility alias for at least the first three
 published Allonym releases; removal requires a separate decision.
 
-A minimal end-to-end flow:
+Supply an `entities.yaml` detector configuration suited to your documents.
+The CLI and library examples pass its path explicitly.
 
 ```bash
-allonym prepare --signing-profile ./signing-profile input.txt --out ./pgw_out
+allonym prepare --signing-profile ./signing-profile --config ./entities.yaml input.txt --out ./pgw_out
 # Manually review the full ./pgw_out/prompt.txt before sending it to the external model.
 # Send only the reviewed prompt.
 # Save the response as llm_reply.txt.
@@ -204,7 +163,10 @@ and `external_processor` are supplied by the application:
 from pathlib import Path
 from allonym import GatewayConfig, PrivacyGateway
 
-gateway = PrivacyGateway(GatewayConfig(signing_profile_dir=Path("signing-profile")))
+gateway = PrivacyGateway(GatewayConfig(
+    signing_profile_dir=Path("signing-profile"),
+    entities_config_path=Path("entities.yaml"),
+))
 
 prepared = gateway.prepare(text, correlation_id="req-1")
 # Manually review all of prepared.text. Proceed only if it is safe to share.
@@ -220,6 +182,10 @@ calls `discard` to remove artifacts. The [library contract](https://github.com/M
 defines the lifecycle and exceptions; the [token-format guide](https://github.com/MRDK80/allonym/blob/main/docs/token-format.md)
 defines token syntax. The sketch is not a guarantee that cleanup succeeds after
 an application failure; cleanup and other limits are documented in the contract.
+
+Plain-text restore accepts up to 524,288 UTF-8 bytes for each response and
+restored result. The CLI counts a file or stdin BOM toward its input limit.
+See the [plain-text restoration limits](https://github.com/MRDK80/allonym/blob/main/docs/ADR-669-plain-text-restore-limits.md).
 
 ## Examples
 

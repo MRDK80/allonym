@@ -35,6 +35,13 @@ Environment автоматически не создаётся admission-код�
 
 В environment остаётся отдельное явное approval каждого publish run. Это не
 заменяет отдельного owner-разрешения фактических SHA/tag/release/publication.
+
+> **After the rename to Allonym.** The next paragraph records the repository
+> and PyPI project names at the time of this decision. For current releases,
+> use the `MRDK80/allonym` repository and the `allonym` project on PyPI.
+> Check the Trusted Publisher settings and publication steps in the
+> [Allonym release guide](RELEASE.md).
+
 PyPI identity: MRDK80/privacy-gateway, workflow publish-pypi.yml, environment pypi,
 project privacy-gateway. Настройка identity и среды выполняется отдельно;
 неизвестное владение проектом не интерпретируется как доступ к нему.

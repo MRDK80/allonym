@@ -3,18 +3,24 @@
 from __future__ import annotations
 
 import io
+import json
+import os
+import stat
 import sys
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
-from allonym.input_parser import read_input
+from allonym.input_parser import read_input, read_structured_input
+from allonym.json_document import DocumentError
 from allonym.models import (
     EncodingError,
     InputError,
     InputSource,
     UnsupportedInputError,
 )
+from tests.conftest import run_cli
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "synthetic"
 
@@ -93,6 +99,139 @@ def test_stdin_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(InputError):
         read_input("-", encoding="utf-8", max_bytes=1000)
+
+
+@pytest.mark.parametrize("document_format", ["text", "json"])
+@pytest.mark.parametrize("existing_output", [False, True])
+def test_prepare_refuses_nonregular_opened_input_before_read_or_write(
+    tmp_path: Path,
+    signing_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    document_format: str,
+    existing_output: bool,
+) -> None:
+    source = tmp_path / "source.txt"
+    source.write_bytes(b'"synthetic label"\r\n')
+    out = tmp_path / "prepared"
+    sentinel = b"previous output"
+    if existing_output:
+        out.mkdir()
+        (out / "prompt.txt").write_bytes(sentinel)
+
+    real_open, real_fstat = os.open, os.fstat
+    real_read, real_close = os.read, os.close
+    events: list[str] = []
+    input_fd = None
+    nonblocking = getattr(os, "O_NONBLOCK", 0)
+    binary_mode = getattr(os, "O_BINARY", 0)
+
+    def open_source(path: Path, flags: int, mode: int = 0o777) -> int:
+        nonlocal input_fd
+        fd = real_open(path, flags, mode)
+        if path == source:
+            assert flags & nonblocking == nonblocking
+            assert flags & binary_mode == binary_mode
+            input_fd = fd
+            events.append("open")
+        return fd
+
+    def fstat_source(fd: int) -> os.stat_result:
+        info = real_fstat(fd)
+        if fd == input_fd:
+            events.append("type")
+            return os.stat_result((stat.S_IFIFO, *info[1:]))
+        return info
+
+    def read_source(fd: int, size: int) -> bytes:
+        if fd == input_fd:
+            pytest.fail("A nonregular input reached the content read")
+        return real_read(fd, size)
+
+    def close_source(fd: int) -> None:
+        if fd == input_fd:
+            events.append("close")
+        real_close(fd)
+
+    def get_key() -> bytes:
+        pytest.fail("A nonregular input reached the preparation pipeline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", open_source)
+        patch.setattr(os, "fstat", fstat_source)
+        patch.setattr(os, "read", read_source)
+        patch.setattr(os, "close", close_source)
+        patch.setattr("allonym.cli.get_key", get_key)
+        assert run_cli(
+            "--json", "prepare", str(source), "--input-format", document_format,
+            "--out", str(out), "--overwrite", "--signing-profile", str(signing_profile),
+        ) == 3
+
+    assert events == ["open", "type", "close"]
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out)["error"]["code"] == "input_error"
+    if existing_output:
+        assert {file.name: file.read_bytes() for file in out.iterdir()} == {
+            "prompt.txt": sentinel,
+        }
+    else:
+        assert not out.exists()
+
+
+@pytest.mark.parametrize("document_format", ["text", "json", "yaml", "csv", "tsv"])
+@pytest.mark.parametrize("use_stdin", [False, True])
+def test_input_byte_boundary_preserves_line_endings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    document_format: Literal["text", "json", "yaml", "csv", "tsv"],
+    use_stdin: bool,
+) -> None:
+    source_file = tmp_path / "source.txt"
+    source = "-" if use_stdin else str(source_file)
+    end = "Я\r\nY\rZ\n".encode()
+    exact = b"x" * (524_288 - len(end)) + end
+
+    def install_data(data: bytes) -> None:
+        if use_stdin:
+            stdin = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8")
+            monkeypatch.setattr(sys, "stdin", stdin)
+        else:
+            source_file.write_bytes(data)
+
+    for data in (exact[:-1], exact):
+        install_data(data)
+        result = (
+            read_input(source) if document_format == "text"
+            else read_structured_input(source, document_format)
+        )
+        assert result.text.encode("utf-8") == data
+
+    install_data(exact + b"\xff")
+    if document_format == "text":
+        with pytest.raises(InputError, match="size limit"):
+            read_input(source)
+    else:
+        with pytest.raises(DocumentError, match="byte limit"):
+            read_structured_input(source, document_format)
+
+
+def test_short_file_reads_are_retried_with_remaining_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "source.txt"
+    source.write_bytes(b"abcde")
+    read = os.read
+    requests: list[int] = []
+
+    def short_read(fd: int, size: int) -> bytes:
+        requests.append(size)
+        return read(fd, min(size, 2))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "read", short_read)
+        assert read_input(source, max_bytes=5).text == "abcde"
+    assert requests == [6, 4, 2, 1]
 
 
 def test_repr_does_not_expose_text() -> None:

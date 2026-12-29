@@ -306,12 +306,21 @@ See [ADR-669](ADR-669-plain-text-restore-limits.md).
 | `RestoreError` | Invalid context or restoration cannot complete |
 | `StrictTokenError` | RestoreError subclass for unacceptable response tokens |
 
-Detector and routing settings failures use `Invalid configuration.` with an
-optional one-based line and column when a parser position is available. See
+If `PrivacyGateway.prepare()` cannot load detector or routing settings, it
+raises `ConfigurationError` with the message `Invalid configuration.` When the
+YAML parser reports a reliable position, the message also includes the
+one-based line and column.
+
+For the same settings error, `prepare_image()`, `prepare_pdf()`,
+`prepare_pdf_scan()`, `prepare_docx()` and `prepare_xlsx()` raise
+`ConfigurationError` with a format-specific message and no parser position.
+For example, `prepare_pdf()` reports `PDF preparation configuration failed.`
+Use the exception class to handle these errors. See
 [ADR-661](ADR-661-configuration-diagnostics.md).
 
-Causes use `raise ... from exc`. Public messages exclude plaintext, key material,
-ciphertext, token names and manifest contents. This does not authorize exporting
+Some exceptions chain the original cause with `raise ... from exc`.
+Public messages exclude plaintext, key material, ciphertext, token names and
+manifest contents. This does not authorize exporting
 an arbitrary traceback, internal exception cause or application diagnostics.
 
 ## Consumer error handling

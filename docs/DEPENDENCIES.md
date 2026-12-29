@@ -51,6 +51,12 @@ and the trust boundary.
 
 ## Checks
 
+[ADR-663](ADR-663-dependency-review.md) defines monthly and pre-release
+dependency reviews. On a recorded source commit, install the base package,
+OCR extra and PDF extra in separate clean environments. Compare each platform,
+Python version and profile with its previous version snapshot, and record
+which combinations were checked.
+
 `tests/test_installation_dependencies.py` checks direct base requirements, extras
 and consistency of Python support with CI. A separate process tests public import
 and help while forbidding development/NER/framework/provider imports and keyring

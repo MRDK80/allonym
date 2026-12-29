@@ -64,6 +64,7 @@ from allonym.docx_document import (
     verified_docx_bytes,
 )
 from allonym.financial import FINANCIAL_TYPES
+from allonym.input_parser import _DEFAULT_MAX_BYTES as _PLAIN_TEXT_BYTE_LIMIT
 from allonym.json_document import (
     DocumentError,
     JsonValue,
@@ -214,6 +215,33 @@ def _substitute(
     for start, end, token in spans:
         result = result[:start] + value_map[token] + result[end:]
     return result
+
+
+def _plain_response_size(text: str) -> int:
+    if len(text) <= _PLAIN_TEXT_BYTE_LIMIT:
+        try:
+            size = len(text.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise RestoreError("Invalid Unicode in the text response.") from None
+        if size <= _PLAIN_TEXT_BYTE_LIMIT:
+            return size
+    raise RestoreError("Text response exceeds the byte limit.")
+
+
+def _check_plain_result_size(
+    response_bytes: int,
+    known: dict[str, list[tuple[int, int]]],
+    values: dict[str, str],
+) -> None:
+    size = response_bytes
+    for token, occurrences in known.items():
+        value = values[token]
+        if len(value) > _PLAIN_TEXT_BYTE_LIMIT:
+            raise RestoreError("Restored text exceeds the byte limit.")
+        # Recognized tokens use ASCII and include two bracket bytes.
+        size += len(occurrences) * (len(value.encode("utf-8")) - len(token) - 2)
+    if size > _PLAIN_TEXT_BYTE_LIMIT:
+        raise RestoreError("Restored text exceeds the byte limit.")
 
 
 def _structured_token_candidates(text: str) -> Iterator[tuple[int, int, str]]:
@@ -494,6 +522,9 @@ def restore_text(
             llm_response, value_map, result, document_format, table
         )
 
+    response_bytes = (
+        0 if local_docx or local_xlsx else _plain_response_size(llm_response)
+    )
     # Classify only cell values, never the JSON syntax of the projection.
     response_text = (
         "\n".join(value for _, value in xlsx_cells)
@@ -567,6 +598,7 @@ def restore_text(
                 f"Malformed candidate (left unchanged): [{candidate}]"
             )
 
+    _check_plain_result_size(response_bytes, known, value_map)
     restored = _substitute(llm_response, known, value_map)
     result.restored_text = restored
     return result

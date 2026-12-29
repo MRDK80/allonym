@@ -183,6 +183,10 @@ defines the lifecycle and exceptions; the [token-format guide](https://github.co
 defines token syntax. The sketch is not a guarantee that cleanup succeeds after
 an application failure; cleanup and other limits are documented in the contract.
 
+Plain-text restore accepts up to 524,288 UTF-8 bytes for each response and
+restored result. The CLI counts a file or stdin BOM toward its input limit.
+See the [plain-text restoration limits](https://github.com/MRDK80/allonym/blob/main/docs/ADR-669-plain-text-restore-limits.md).
+
 ## Examples
 
 The [examples index](https://github.com/MRDK80/allonym/blob/main/examples/README.md) contains reproducible scenarios and

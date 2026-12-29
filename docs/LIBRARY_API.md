@@ -283,6 +283,17 @@ This accepts only 1.0–1.2 and never activates automatically.
   leaving unacceptable candidates unchanged.
 - A missing response token is not an error by itself; it increments `tokens_missing`.
 
+## Plain-text restore size limits
+
+For ordinary text, the response string supplied to `restore` and the restored
+text each have an inclusive limit of 524,288 bytes when encoded as UTF-8. A
+leading U+FEFF in the supplied string contributes to that count. These limits
+apply in both restoration modes, including explicitly selected legacy archives.
+An oversized response or result, or a response that cannot be encoded as UTF-8,
+raises `RestoreError` without returning plaintext. For an accepted input,
+strict token rejection takes precedence over the result size check.
+See [ADR-669](ADR-669-plain-text-restore-limits.md).
+
 ## Public exceptions
 
 | Class | Meaning |

@@ -295,6 +295,10 @@ This accepts only 1.0–1.2 and never activates automatically.
 | `RestoreError` | Invalid context or restoration cannot complete |
 | `StrictTokenError` | RestoreError subclass for unacceptable response tokens |
 
+Detector and routing settings failures use `Invalid configuration.` with an
+optional one-based line and column when a parser position is available. See
+[ADR-661](ADR-661-configuration-diagnostics.md).
+
 Causes use `raise ... from exc`. Public messages exclude plaintext, key material,
 ciphertext, token names and manifest contents. This does not authorize exporting
 an arbitrary traceback, internal exception cause or application diagnostics.

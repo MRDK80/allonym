@@ -29,6 +29,7 @@ from allonym import pipeline as _pipeline
 from allonym import restore as _restore
 from allonym import routing as _routing
 from allonym.artifact_signing import signing_profile
+from allonym.config_yaml import ConfigLoadError
 from allonym.docx_document import (
     DocxError,
     is_local_docx_output,
@@ -562,9 +563,11 @@ class PrivacyGateway:
             raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
         except _InternalConfigurationError as exc:
             self._remove_workspace(workspace)
-            raise ConfigurationError(
-                "Подготовка невозможна: некорректная конфигурация."
-            ) from exc
+            message = (
+                exc.public_message if isinstance(exc, ConfigLoadError)
+                else "Подготовка невозможна: некорректная конфигурация."
+            )
+            raise ConfigurationError(message) from exc
         except OSError as exc:
             self._remove_workspace(workspace)
             raise ConfigurationError(
@@ -912,9 +915,11 @@ class PrivacyGateway:
         try:
             return _routing.load_routing_config(self._config.routing_config_path)
         except _InternalConfigurationError as exc:
-            raise ConfigurationError(
-                "Некорректная конфигурация маршрутизации."
-            ) from exc
+            message = (
+                exc.public_message if isinstance(exc, ConfigLoadError)
+                else "Некорректная конфигурация маршрутизации."
+            )
+            raise ConfigurationError(message) from exc
         except Exception as exc:  # noqa: BLE001
             raise ConfigurationError(
                 "Не удалось загрузить конфигурацию маршрутизации."

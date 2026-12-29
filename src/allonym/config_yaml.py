@@ -1,12 +1,44 @@
 """Validate the YAML structure shared by detector and routing profiles."""
 
-from typing import Any
+from collections.abc import Callable
+from functools import wraps
+from typing import Any, ParamSpec, TypeVar
 
 import yaml
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
+from allonym.models import ConfigurationError
+
 _STRING_TAG = "tag:yaml.org,2002:str"
 _MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
+
+
+class ConfigLoadError(ConfigurationError):
+    """Internal loader failure with an independently safe public message."""
+
+    def __init__(self, original: ConfigurationError) -> None:
+        super().__init__(str(original))
+        self.public_message = "Invalid configuration."
+        cause = original.__cause__
+        if isinstance(cause, yaml.MarkedYAMLError) and cause.problem_mark is not None:
+            mark = cause.problem_mark
+            self.public_message += f" Line {mark.line + 1}, column {mark.column + 1}."
+
+
+def config_load_errors(func: Callable[_P, _T]) -> Callable[_P, _T]:
+    """Tag only failures from the two settings loaders for public rendering."""
+    @wraps(func)
+    def wrapped(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        try:
+            return func(*args, **kwargs)
+        except ConfigurationError as exc:
+            raise ConfigLoadError(exc) from exc
+
+    return wrapped
 
 
 def load_config_yaml(raw: str) -> Any:

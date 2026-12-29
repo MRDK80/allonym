@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from allonym.config_yaml import load_config_yaml
+from allonym.config_yaml import config_load_errors, load_config_yaml
 from allonym.financial import inspect_fields
 from allonym.models import (
     ConfigurationError,
@@ -91,6 +91,7 @@ class DetectorConfig:
     financial_identifiers: bool = False
 
 
+@config_load_errors
 def load_config(config_path: Path) -> DetectorConfig:
     """Загрузить DetectorConfig из YAML-файла.
 

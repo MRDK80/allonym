@@ -38,7 +38,7 @@ from typing import Any
 
 import yaml
 
-from allonym.config_yaml import load_config_yaml
+from allonym.config_yaml import config_load_errors, load_config_yaml
 from allonym.financial import FINANCIAL_TYPES
 from allonym.models import ConfigurationError, EntityType
 
@@ -114,6 +114,7 @@ def _validate_entity_type_list(values: Any, field_name: str) -> list[str]:
     return result
 
 
+@config_load_errors
 def load_routing_config(path: Path | None) -> RoutingConfig:
     """Загрузить и провалидировать конфигурацию маршрутизации из YAML.
 

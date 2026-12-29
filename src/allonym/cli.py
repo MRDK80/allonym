@@ -802,7 +802,7 @@ def _prepare_document(
     local_pdf: bool = False,
     local_pdf_scan: bool = False,
 ) -> int:
-    routing_path = Path(args.routing) if args.routing else None
+    routing_path = Path(args.routing) if args.routing is not None else None
     try:
         routing_cfg = load_routing_config(routing_path)
     except ConfigurationError as exc:

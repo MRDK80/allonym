@@ -5,6 +5,7 @@ from typing import Literal
 
 from allonym.csv_document import parse_csv_document, serialize_csv_document
 from allonym.json_document import (
+    DocumentError,
     JsonValue,
     check_serialized_size,
     parse_document,
@@ -53,3 +54,34 @@ def parse_structured_source(text: str, document_format: StructuredFormat) -> Jso
         # Ensure the original fits the same canonical limits after restoration.
         serialize_structured(document, lambda text: (text,), document_format)
     return document
+
+
+class CheckedYamlSource:
+    """One validated source for a single prepare call, including a null root."""
+
+    __slots__ = ("_pending",)
+
+    def __init__(self, source: str) -> None:
+        self._pending: tuple[str, JsonValue] | None = (
+            source, parse_structured_source(source, "yaml"),
+        )
+
+    def take(self, source: str, document_format: DocumentFormat) -> JsonValue:
+        pending, self._pending = self._pending, None
+        if pending is None or document_format != "yaml" or source is not pending[0]:
+            raise DocumentError("Invalid checked YAML source.")
+        return pending[1]
+
+    def discard(self) -> None:
+        self._pending = None
+
+
+def preflight_source(
+    text: str, document_format: DocumentFormat,
+) -> CheckedYamlSource | None:
+    """Validate before key access. Only YAML retains the parsed document."""
+    if document_format == "yaml":
+        return CheckedYamlSource(text)
+    if document_format != "text":
+        parse_structured_source(text, document_format)
+    return None

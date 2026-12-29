@@ -55,7 +55,11 @@ from allonym.models import ProcessingStatus as _ProcessingStatus
 from allonym.models import RestoreStrictError as _InternalStrictError
 from allonym.pdf_review import PdfReview
 from allonym.signing_keys import SigningRegistryError
-from allonym.structured_document import DocumentFormat, parse_structured_source
+from allonym.structured_document import (
+    CheckedYamlSource,
+    DocumentFormat,
+    preflight_source,
+)
 from allonym.xlsx_document import (
     XlsxError,
     is_local_xlsx_output,
@@ -435,12 +439,17 @@ class PrivacyGateway:
         """
         if input_format not in ("text", "json", "yaml", "csv", "tsv"):
             raise ConfigurationError("Unsupported input format.")
-        if input_format != "text":
-            try:
-                parse_structured_source(text, input_format)
-            except DocumentError as exc:
-                raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
-        return self._prepare(text, input_format, correlation_id)
+        try:
+            checked = preflight_source(text, input_format)
+        except DocumentError as exc:
+            raise DetectionError(f"Invalid {input_format.upper()} input.") from exc
+        try:
+            return self._prepare(
+                text, input_format, correlation_id, checked_yaml=checked,
+            )
+        finally:
+            if checked is not None:
+                checked.discard()
 
     def prepare_docx(
         self,
@@ -518,6 +527,7 @@ class PrivacyGateway:
         input_format: DocumentFormat,
         correlation_id: str | None,
         *,
+        checked_yaml: CheckedYamlSource | None = None,
         local_docx: bool = False,
         xlsx_output: Path | None = None,
         local_pdf: bool = False,
@@ -537,6 +547,11 @@ class PrivacyGateway:
             except Exception:
                 # Native keyring plugins may include sensitive details in errors.
                 raise _keystore.KeystoreError("Key store is unavailable.") from None
+            except BaseException:
+                # A cancelled key request cannot return a context for cleanup.
+                if checked_yaml is not None:
+                    self._remove_workspace(workspace)
+                raise
             result = _pipeline.prepare_pipeline(
                 text=text,
                 source_ref=_SOURCE_REF,
@@ -547,6 +562,7 @@ class PrivacyGateway:
                 signing_profile_dir=self._config.signing_profile_dir,
                 entities_config_path=self._config.entities_config_path,
                 document_format=input_format,
+                checked_yaml=checked_yaml,
                 local_docx=local_docx,
                 local_xlsx=xlsx_output is not None,
                 local_pdf=local_pdf,

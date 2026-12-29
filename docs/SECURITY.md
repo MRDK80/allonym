@@ -105,8 +105,9 @@ See [ADR-660](ADR-660-routing-config.md).
 The [safety example](../config.example/safety.yaml) is a reference file.
 Its `max_input_bytes` records the built-in limit of 524,288 bytes (512 KiB)
 for plain-text file and stdin reads in the CLI, measured before decoding.
-Allonym does not load this file. To configure detection or routing, use the
-corresponding YAML profile linked above.
+Allonym does not load this file automatically. If you pass it as a detector
+or routing profile, Allonym rejects it because neither profile accepts
+`max_input_bytes`. Use the corresponding YAML example linked above.
 
 ## Artifact-pair integrity
 

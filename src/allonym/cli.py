@@ -61,9 +61,10 @@ from allonym.routing import load_routing_config
 from allonym.signing_keys import SigningRegistryError
 from allonym.structured_document import (
     TABLE_FORMATS,
+    CheckedYamlSource,
     DocumentFormat,
     StructuredFormat,
-    parse_structured_source,
+    preflight_source,
 )
 from allonym.xlsx_document import (
     XlsxError,
@@ -607,20 +608,26 @@ def _cmd_prepare(args: argparse.Namespace) -> int:
             if args.encoding and args.encoding.lower().replace("_", "-") != "utf-8":
                 raise InputError(f"{document_format.upper()} input must use UTF-8.")
             input_text = read_structured_input(args.file, document_format)
-            parse_structured_source(input_text.text, document_format)
         else:
             input_text = (
                 read_input(args.file, encoding=args.encoding)
                 if args.encoding
                 else read_input(args.file)
             )
+        checked = preflight_source(input_text.text, document_format)
     except DocumentError as exc:
         return _report_exception(InputError(str(exc)), _INPUT_RULES)
     except InputError as exc:
         return _report_exception(exc, _INPUT_RULES)
 
     source_ref = input_text.path.name if input_text.path else "stdin"
-    return _prepare_document(args, input_text.text, source_ref, document_format)
+    try:
+        return _prepare_document(
+            args, input_text.text, source_ref, document_format, checked_yaml=checked,
+        )
+    finally:
+        if checked is not None:
+            checked.discard()
 
 
 def _cmd_prepare_image(args: argparse.Namespace) -> int:
@@ -802,6 +809,7 @@ def _prepare_document(
     source_ref: str,
     document_format: DocumentFormat,
     *,
+    checked_yaml: CheckedYamlSource | None = None,
     private: bool = False,
     local_docx: bool = False,
     local_xlsx: bool = False,
@@ -862,6 +870,7 @@ def _prepare_document(
             entities_config_path=entities_config_path,
             signing_profile_dir=args.signing_profile,
             document_format=document_format,
+            checked_yaml=checked_yaml,
             local_docx=local_docx,
             local_xlsx=local_xlsx,
             local_pdf=local_pdf,

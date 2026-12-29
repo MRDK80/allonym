@@ -177,6 +177,21 @@ pre-commit run --all-files
 `git diff --check` is additional, not a substitute. If a command is missing/fails,
 use BLOCKED or READY FOR REVIEW WITH EXCEPTIONS and list the missing evidence.
 
+## Updating CI Actions
+
+Ordinary CI workflows pin Actions to full commit SHAs with version comments.
+To update one, inspect the upstream release notes and compatibility, resolve the
+intended published tag in its official repository to a full commit SHA (including
+peeling annotated tags), and review the upstream changes and required permissions.
+Update the SHA and version comment together, run the full local gate, and verify
+the exact CI checks on the resulting PR before merging. Do not copy a SHA from an
+unverified third-party workflow. Review release workflow changes separately under
+its existing approval rules.
+
+The checkout `v5` pin records the moving upstream major tag as resolved on
+2026-12-29; it was ahead of the published `v5.0.1` tag. Re-resolve and review
+the intended upstream tag when updating rather than assuming this SHA is v5.0.1.
+
 ## Exact GitHub CI
 
 Require primary results for Ubuntu 3.11/3.12, Windows 3.11/3.12 and pre-commit on the

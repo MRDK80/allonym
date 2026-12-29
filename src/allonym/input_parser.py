@@ -21,8 +21,7 @@ from allonym.models import (
 )
 from allonym.structured_document import StructuredFormat
 
-# Консервативный лимит по умолчанию — 512 КБ.
-# Значение также задаётся в config.example/safety.yaml (max_input_bytes).
+# Built-in default: 512 KiB. config.example/safety.yaml documents this value.
 _DEFAULT_MAX_BYTES: int = 524_288
 
 

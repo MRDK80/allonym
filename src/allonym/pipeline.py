@@ -89,7 +89,11 @@ from allonym.models import (
 )
 from allonym.publish import publish_temp
 from allonym.routing import RoutingConfig
-from allonym.structured_document import DocumentFormat, parse_structured_source
+from allonym.structured_document import (
+    CheckedYamlSource,
+    DocumentFormat,
+    parse_structured_source,
+)
 from allonym.tokenizer import PerDocumentStrategy, tokenize
 from allonym.validator import validate
 from allonym.xlsx_document import (
@@ -204,6 +208,7 @@ def prepare_pipeline(
     *,
     signing_profile_dir: Path | None = None,
     document_format: DocumentFormat = "text",
+    checked_yaml: CheckedYamlSource | None = None,
     local_docx: bool = False,
     local_xlsx: bool = False,
     local_pdf: bool = False,
@@ -261,11 +266,13 @@ def prepare_pipeline(
             docx_text_sha256(text)
         except DocxError as exc:
             raise InputError(str(exc)) from None
-    if document_format != "text":
-        try:
+    try:
+        if checked_yaml is not None:
+            parsed = checked_yaml.take(text, document_format)
+        elif document_format != "text":
             parsed = parse_structured_source(text, document_format)
-        except DocumentError as exc:
-            raise InputError(str(exc)) from None
+    except DocumentError as exc:
+        raise InputError(str(exc)) from None
 
     keys = signing_profile(signing_profile_dir, out_dir)
 

@@ -98,10 +98,27 @@ def test_none_path_returns_defaults() -> None:
     assert isinstance(cfg, RoutingConfig)
 
 
-def test_missing_file_returns_defaults(tmp_path: Path) -> None:
-    """Отсутствующий файл — умолчания без ошибки."""
-    cfg = load_routing_config(tmp_path / "nonexistent.yaml")
-    assert isinstance(cfg, RoutingConfig)
+def test_selected_file_must_be_readable_utf8(tmp_path: Path) -> None:
+    invalid_encoding = tmp_path / "invalid.yaml"
+    invalid_encoding.write_bytes(b"output_dir: \xff\n")
+
+    for path in (tmp_path / "nonexistent.yaml", tmp_path, invalid_encoding):
+        with pytest.raises(ConfigurationError):
+            load_routing_config(path)
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["1: value\nunknown_key: value\n", "rules:\n  1: value\n  unknown_key: value\n"],
+)
+def test_unknown_key_types_are_configuration_errors(
+    tmp_path: Path, content: str,
+) -> None:
+    path = tmp_path / "routing.yaml"
+    path.write_text(content, encoding="utf-8")
+
+    with pytest.raises(ConfigurationError):
+        load_routing_config(path)
 
 
 def test_invalid_entity_type_raises(tmp_path: Path) -> None:

@@ -216,22 +216,44 @@ def test_prepare_rejected_backend_raises_public_error(
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize("routing_yaml", [None, "unknown_key: value\n"])
 def test_prepare_rejects_invalid_routing_config(
     signing_profile: Path,
-    tmp_path: Path, mock_keyring: bytes
+    tmp_path: Path, mock_keyring: bytes, routing_yaml: str | None,
 ) -> None:
     """Некорректный конфиг маршрутизации даёт публичную ошибку конфигурации."""
     routing_path = tmp_path / "routing.yaml"
-    routing_path.write_text("unknown_key: value\n", encoding="utf-8")
+    if routing_yaml is not None:
+        routing_path.write_text(routing_yaml, encoding="utf-8")
+    workspace = tmp_path / "work"
     config = GatewayConfig(
         routing_config_path=routing_path,
         signing_profile_dir=signing_profile,
         entities_config_path=_ENTITIES_CONFIG,
-        workspace_dir=tmp_path / "work",
+        workspace_dir=workspace,
     )
 
     with pytest.raises(ConfigurationError):
         PrivacyGateway(config).prepare(SYNTH_TEXT)
+
+    assert not workspace.exists()
+
+
+def test_prepare_refuses_invalid_detector_config(
+    signing_profile: Path, tmp_path: Path, mock_keyring: bytes,
+) -> None:
+    entities_path = tmp_path / "entities.yaml"
+    entities_path.write_text("dictionary: {PERSON: [1]}\n", encoding="utf-8")
+    workspace = tmp_path / "work"
+    gateway = PrivacyGateway(GatewayConfig(
+        signing_profile_dir=signing_profile, entities_config_path=entities_path,
+        workspace_dir=workspace,
+    ))
+
+    with pytest.raises(ConfigurationError):
+        gateway.prepare(SYNTH_TEXT)
+
+    assert not list(workspace.iterdir())
 
 
 def test_prepare_rejects_empty_text(

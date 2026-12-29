@@ -13,10 +13,10 @@ from dataclasses import dataclass, field
 from ipaddress import IPv6Address
 from itertools import accumulate
 from pathlib import Path
-from typing import Any
 
 import yaml
 
+from allonym.config_yaml import load_config_yaml
 from allonym.financial import inspect_fields
 from allonym.models import (
     ConfigurationError,
@@ -66,6 +66,20 @@ _TYPE_PRIORITY: dict[EntityType, int] = {
     EntityType.ENVIRONMENT: 8,
 }
 
+_DICT_TYPE_MAP: dict[str, EntityType] = {
+    kind.value: kind
+    for kind in (
+        EntityType.PERSON, EntityType.ORG, EntityType.SYSTEM, EntityType.PROJECT,
+        EntityType.DEPARTMENT, EntityType.ROLE, EntityType.ENVIRONMENT,
+    )
+}
+_REGEX_TYPES = frozenset({
+    "EMAIL", "PHONE", "HOST", "ENDPOINT", "RESOURCE", "DATE", "AMOUNT",
+})
+_CONFIG_FIELDS = frozenset({
+    "dictionary", "enabled_regex_types", "financial_identifiers", "local_ner",
+})
+
 
 @dataclass
 class DetectorConfig:
@@ -85,14 +99,14 @@ def load_config(config_path: Path) -> DetectorConfig:
     """
     try:
         raw = config_path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         raise ConfigurationError(
             f"Cannot read config file: {config_path.name!r}."
         ) from exc
 
     try:
-        data: Any = yaml.safe_load(raw)
-    except yaml.YAMLError as exc:
+        data = load_config_yaml(raw)
+    except (yaml.YAMLError, ValueError, RecursionError) as exc:
         raise ConfigurationError(
             f"Invalid YAML in config {config_path.name!r}."
         ) from exc
@@ -101,18 +115,38 @@ def load_config(config_path: Path) -> DetectorConfig:
         raise ConfigurationError(
             f"Config {config_path.name!r} must be a YAML mapping."
         )
+    if data.keys() - _CONFIG_FIELDS:
+        raise ConfigurationError("Unknown detector configuration field.")
 
     dictionary: dict[str, list[str]] = {}
     raw_dict = data.get("dictionary", {})
-    if isinstance(raw_dict, dict):
-        for key, values in raw_dict.items():
-            if isinstance(values, list):
-                dictionary[str(key)] = [str(v) for v in values if v]
+    if not isinstance(raw_dict, dict):
+        raise ConfigurationError("dictionary must be a YAML mapping.")
+    seen_types: set[str] = set()
+    for key, values in raw_dict.items():
+        entity_type = key.upper()
+        if entity_type not in _DICT_TYPE_MAP or entity_type in seen_types:
+            raise ConfigurationError(
+                "dictionary entity types must be supported and unique."
+            )
+        if not isinstance(values, list) or any(
+            not isinstance(value, str) or not value.strip() for value in values
+        ):
+            raise ConfigurationError(
+                "dictionary entries must be lists of non-empty strings."
+            )
+        seen_types.add(entity_type)
+        dictionary[key] = list(values)
 
-    enabled: set[str] = set()
     raw_enabled = data.get("enabled_regex_types", [])
-    if isinstance(raw_enabled, list):
-        enabled = {str(e).upper() for e in raw_enabled}
+    if not isinstance(raw_enabled, list) or any(
+        not isinstance(kind, str) or kind.upper() not in _REGEX_TYPES
+        for kind in raw_enabled
+    ):
+        raise ConfigurationError(
+            "enabled_regex_types must be a list of supported regex types."
+        )
+    enabled = {kind.upper() for kind in raw_enabled}
 
     model_dir = None
     if "local_ner" in data:
@@ -122,6 +156,7 @@ def load_config(config_path: Path) -> DetectorConfig:
             or set(ner) != {"model_dir"}
             or not isinstance(ner["model_dir"], str)
             or not ner["model_dir"].strip()
+            or "\0" in ner["model_dir"]
         ):
             raise ConfigurationError("local_ner requires a non-empty model_dir.")
         model_dir = (config_path.parent / ner["model_dir"]).absolute()
@@ -564,16 +599,6 @@ def _collect_dictionary_candidates(
         if len(text_lower) != len(text)
         else None
     )
-
-    _DICT_TYPE_MAP: dict[str, EntityType] = {
-        "PERSON": EntityType.PERSON,
-        "ORG": EntityType.ORG,
-        "SYSTEM": EntityType.SYSTEM,
-        "PROJECT": EntityType.PROJECT,
-        "DEPARTMENT": EntityType.DEPARTMENT,
-        "ROLE": EntityType.ROLE,
-        "ENVIRONMENT": EntityType.ENVIRONMENT,
-    }
 
     for type_key, values in dictionary.items():
         etype = _DICT_TYPE_MAP.get(type_key.upper())

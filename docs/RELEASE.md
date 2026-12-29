@@ -65,6 +65,33 @@ Actual dry-run run ID и оба artifact IDs должны быть сохран�
 6. Проверить первичные job/action result и PyPI filenames/hashes, затем выполнить
    отдельный post-publication smoke #116. Зелёный dry-run не доказывает upload.
 
+## Checks before GitHub Latest
+
+Before creating or marking a GitHub release as Latest, obtain the separately
+required owner authorization and keep the release on hold until these checks pass:
+
+1. Record the approved version, source SHA, tag and production run/attempt.
+   Resolve the actual Git tag to its commit and compare it with the approved
+   source SHA and the production Verify evidence; inspect the actual GitHub
+   release and its tag if a release already exists. Do not treat a release's
+   `target_commitish` as proof of the commit behind an existing tag.
+2. Compare the exact wheel and sdist filenames, sizes and SHA-256 from PyPI
+   with the production verified bundle and its `SHA256SUMS`, whose digest was
+   independently obtained from the primary Verify job summary. Check the actual
+   publish job result. Local or dry-run builds are not evidence of the bytes
+   published to PyPI.
+3. Perform the [post-publication checks](POST_PUBLICATION.md) for both verified
+   archives in separate clean environments on Linux and Windows. Record the
+   Python versions, commands and primary installation and synthetic smoke
+   results for each archive, along with the release run and source SHA. Record
+   any unavailable platform or check as missing evidence, not a pass.
+
+Stop before Latest if the tag, source, release, artifacts or installation
+evidence do not match, are missing, or a check fails. Preserve the evidence and
+resolve the discrepancy under the existing recovery and owner-approval rules;
+do not move the tag or overwrite the published version. These checks cover the
+observed release and synthetic scenarios, not every dependency or user workflow.
+
 Allonym [0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) опубликован с
 [тега v0.7.0](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
 Итоги выпуска и проверок установки на Linux и Windows зафиксированы в

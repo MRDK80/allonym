@@ -342,7 +342,7 @@ def test_pdf_intake(
         if mode == "digital":
             return gateway.prepare_pdf(source, review=review)
         digest = "0" * 64
-        config = ImageOCRConfig(tmp_path / "engine", tmp_path, digest, digest, digest)
+        config = ImageOCRConfig(tmp_path / "ocr.exe", tmp_path, digest, digest, digest)
         return gateway.prepare_pdf_scan(source, config=config, review=review)
 
     if case == "accepted":

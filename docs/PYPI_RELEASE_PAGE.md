@@ -28,6 +28,20 @@ release's distribution metadata. The 0.8.0 description still shows the
 previous 0.7.0 install command. Use `allonym==0.8.0` for this release.
 Editing the repository README only affects future builds.
 
+## Release checks
+
+Before building a release, update the versioned PyPI and tag links, quick
+start, Bash and PowerShell installation blocks, and OCR/PDF extras in both
+languages. Keep the older version in the upgrade exercise. See the
+[local preflight](RELEASE.md#проверка-документации-перед-выпуском).
+
+The build smoke test selects pip for pipx and offers pip the local wheel. An unpublished
+version can be installed with the documented commands. Check installation
+from PyPI separately after publication. In both dry-run and publish modes,
+Verify reads the candidate files as data. It requires the default installation
+instructions to match the package version and both embedded descriptions
+to match the English README before producing verified files.
+
 ## Artifact and rendering verification
 
 Run the canonical build/metadata/install verifier from a clean candidate commit,

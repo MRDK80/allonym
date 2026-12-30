@@ -188,3 +188,16 @@ def test_windows_exited_leader_reports_unverified_without_stale_pid_signal(
     monkeypatch.setattr(subprocess, "run", forbidden)
     assert docs.stop_tree(process, True) == "WINDOWS_TREE_UNVERIFIED"
     assert calls == ["reaped"]
+
+
+def test_candidate_wheel_is_available_only_to_build_smoke(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PIP_FIND_LINKS", "untrusted")
+    assert "PIP_FIND_LINKS" not in docs.isolated_environment(tmp_path)
+    wheel = tmp_path / "build output" / "allonym-0.8.0-py3-none-any.whl"
+    wheel.parent.mkdir()
+    wheel.touch()
+    env = docs.isolated_environment(tmp_path, wheel)
+    assert env["PIP_FIND_LINKS"] == wheel.as_uri()
+    assert env["PIPX_DEFAULT_BACKEND"] == "pip"

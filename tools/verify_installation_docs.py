@@ -54,7 +54,9 @@ def extract_blocks(text: str) -> dict[str, str]:
     return blocks
 
 
-def isolated_environment(root: Path) -> dict[str, str]:
+def isolated_environment(
+    root: Path, candidate_wheel: Path | None = None
+) -> dict[str, str]:
     env = {
         key: value
         for key, value in os.environ.items()
@@ -91,6 +93,12 @@ def isolated_environment(root: Path) -> dict[str, str]:
         GIT_TERMINAL_PROMPT="0",
         PIPX_DEFAULT_PYTHON=sys.executable,
     )
+    # The exact documented pin may not exist on PyPI before the first upload.
+    # Offer just the built wheel to pip without changing the documented commands.
+    if candidate_wheel is not None:
+        env["PIP_FIND_LINKS"] = candidate_wheel.resolve(strict=True).as_uri()
+        # pipx can auto-select uv, which does not read PIP_FIND_LINKS.
+        env["PIPX_DEFAULT_BACKEND"] = "pip"
     return env
 
 
@@ -152,7 +160,9 @@ def failure_details(output: str, returncode: int) -> str:
     return ", ".join(details)
 
 
-def run_block(script: str, directory: Path, windows: bool) -> None:
+def run_block(
+    script: str, directory: Path, windows: bool, candidate_wheel: Path | None = None
+) -> None:
     directory.mkdir(parents=True)
     suffix = ".ps1" if windows else ".sh"
     path = directory / ("installation" + suffix)
@@ -171,7 +181,7 @@ def run_block(script: str, directory: Path, windows: bool) -> None:
     process = subprocess.Popen(
         argv,
         cwd=directory,
-        env=isolated_environment(directory),
+        env=isolated_environment(directory, candidate_wheel),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -200,7 +210,7 @@ def run_block(script: str, directory: Path, windows: bool) -> None:
         )
 
 
-def verify(document: Path, root: Path) -> None:
+def verify(document: Path, root: Path, candidate_wheel: Path | None = None) -> None:
     blocks = extract_blocks(document.read_text(encoding="utf-8"))
     platform = "windows" if os.name == "nt" else "linux"
     if platform == "linux" and not sys.platform.startswith("linux"):
@@ -210,7 +220,7 @@ def verify(document: Path, root: Path) -> None:
             blocks[f"{kind}-{platform}"] + "\n" + blocks[f"maintain-{kind}-{platform}"]
         )
         try:
-            run_block(script, root / kind, platform == "windows")
+            run_block(script, root / kind, platform == "windows", candidate_wheel)
         except InstallationDocsError as exc:
             raise InstallationDocsError(f"{kind}/{platform}: {exc}") from None
         print(
@@ -222,8 +232,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--document", type=Path, required=True)
     parser.add_argument("--temp-root", type=Path, required=True)
+    parser.add_argument("--candidate-wheel", type=Path)
     args = parser.parse_args()
-    verify(args.document, args.temp_root)
+    verify(args.document, args.temp_root, args.candidate_wheel)
 
 
 if __name__ == "__main__":

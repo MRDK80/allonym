@@ -755,6 +755,7 @@ def verify_build(
             sys.executable, str(source / "tools" / "verify_installation_docs.py"),
             "--document", str(source / "docs" / "INSTALLATION.md"),
             "--temp-root", str(temp_root / "documented-installations"),
+            "--candidate-wheel", str(wheel),
         ])
 
         source_sha = run(["git", "rev-parse", "HEAD"], cwd=repo_root).strip()

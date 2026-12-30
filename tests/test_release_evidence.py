@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 from tools import release_evidence as release
+from tools.verify_installation_docs import SOURCE as INSTALL_PIN
 from tools.verify_package_build import BuildGateError
 
 SOURCE = "1" * 40
@@ -33,7 +34,7 @@ def context() -> release.Context:
         POLICY,
         SOURCE,
         "publish",
-        "v0.5.0",
+        "v0.8.0",
         "123",
         "1",
     )
@@ -49,7 +50,7 @@ def api() -> dict[str, dict[str, Any]]:
             "merge_base_commit": {"sha": SOURCE},
             "status": "ahead",
         },
-        BASE + "/git/ref/tags/v0.5.0": {"object": {"type": "commit", "sha": SOURCE}},
+        BASE + "/git/ref/tags/v0.8.0": {"object": {"type": "commit", "sha": SOURCE}},
         BASE + "/environments/pypi": {
             "name": "pypi",
             "can_admins_bypass": False,
@@ -98,12 +99,22 @@ def candidate(
     package = source / "src/allonym"
     package.mkdir(parents=True)
     (package / "__init__.py").write_text(
-        '__version__ = "0.5.0"\n'
+        '__version__ = "0.8.0"\n'
         'raise RuntimeError("synthetic package must not execute")\n'
     )
     (package / "py.typed").write_bytes(b"")
     (source / "LICENSE").write_text("Synthetic MIT fixture\n")
-    (source / "README.md").write_text("Synthetic package\n")
+    (source / "docs").mkdir()
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs/INSTALLATION.md").read_text(encoding="utf-8")
+    current = INSTALL_PIN.findall(guide)[0].removeprefix("allonym==")
+    for language in (".md", ".ru.md"):
+        for stem in ("README", "docs/INSTALLATION"):
+            relative = stem + language
+            text = (root / relative).read_text(encoding="utf-8")
+            (source / relative).write_text(
+                text.replace(current, "0.8.0"), encoding="utf-8"
+            )
     (source / "pyproject.toml").write_text("""[project]
 name = "allonym"
 requires-python = ">=3.11"
@@ -125,7 +136,7 @@ pgw = "allonym.bootstrap:main"
 
 
 def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
-    version = "0.5.0"
+    version = "0.8.0"
     prefix = f"allonym-{version}"
     info = prefix + ".dist-info/"
     wheel = {
@@ -134,9 +145,10 @@ def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
         ).read_bytes(),
         "allonym/py.typed": b"",
         info + "METADATA": (
-            b"Metadata-Version: 2.4\nName: allonym\nVersion: 0.5.0\n"
+            b"Metadata-Version: 2.4\nName: allonym\nVersion: 0.8.0\n"
             b"Requires-Python: >=3.11\nLicense-Expression: MIT\n"
-            b"License-File: LICENSE\n\n"
+            b"Description-Content-Type: text/markdown\n"
+            b"License-File: LICENSE\n\n" + (source / "README.md").read_bytes()
         ),
         info + "WHEEL": b"Wheel-Version: 1.0\nGenerator: setuptools\n",
         info + "RECORD": b"",
@@ -148,7 +160,9 @@ def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
         ),
         info + "licenses/LICENSE": (source / "LICENSE").read_bytes(),
     }
-    if changed == "module":
+    if changed == "description":
+        wheel[info + "METADATA"] += b"synthetic description drift"
+    elif changed == "module":
         wheel["allonym/__init__.py"] += b"# altered source\n"
     elif changed == "payload":
         wheel["injected.pth"] = b"import synthetic\n"
@@ -185,6 +199,7 @@ def build_fixtures(source: Path, raw: Path, changed: str = "") -> None:
             for p in source.rglob("*")
             if p.is_file()
         }
+        files["PKG-INFO"] = wheel[info + "METADATA"]
         files["setup.cfg"] = b"[egg_info]\ntag_build = \ntag_date = 0\n"
         if changed == "setup":
             files["setup.py"] = b"raise RuntimeError('synthetic')\n"
@@ -218,6 +233,29 @@ def test_production_admission_and_evidence(
         assert hashlib.sha256((output / name).read_bytes()).hexdigest() == expected
 
 
+@pytest.mark.parametrize("mode", ["dry-run", "publish"])
+@pytest.mark.parametrize("drift", ["guide", "artifact"])
+def test_release_requires_current_docs_before_creating_evidence(
+    candidate: tuple[Path, Path, Path],
+    context: release.Context,
+    api: dict[str, dict[str, Any]],
+    tmp_path: Path,
+    mode: str,
+    drift: str,
+) -> None:
+    source, policy, raw = candidate
+    if mode == "dry-run":
+        context = replace(context, mode=mode, tag="")
+    if drift == "guide":
+        (source / "docs/INSTALLATION.ru.md").write_text("missing instructions")
+    else:
+        build_fixtures(source, raw, "description")
+    output = tmp_path / "verified"
+    with pytest.raises(release.ReleaseError, match="release documentation"):
+        release.evidence(context, source, policy, raw, output, api.__getitem__)
+    assert not output.exists()
+
+
 def test_dry_run_never_queries_production_environment(
     candidate: tuple[Path, Path, Path],
     context: release.Context,
@@ -237,7 +275,7 @@ def test_dry_run_never_queries_production_environment(
         policy,
         get,
     )
-    assert result == ("0.5.0", "v0.5.0", 456)
+    assert result == ("0.8.0", "v0.8.0", 456)
 
 
 @pytest.mark.parametrize(
@@ -306,7 +344,7 @@ def test_primary_protection_and_source_fail_closed(
     elif change == "private":
         data[BASE]["visibility"] = "private"
     elif change == "tag":
-        data[BASE + "/git/ref/tags/v0.5.0"]["object"]["sha"] = POLICY
+        data[BASE + "/git/ref/tags/v0.8.0"]["object"]["sha"] = POLICY
     elif change == "ancestor":
         data[BASE + f"/compare/{SOURCE}...{POLICY}"]["merge_base_commit"]["sha"] = (
             POLICY
@@ -335,7 +373,7 @@ def test_artifact_tampering_rejected(
         BuildGateError if changed == "legacy-sdist" else release.ReleaseError
     )
     with pytest.raises(expected_error):
-        release.verify_archives(source, raw, "0.5.0")
+        release.verify_archives(source, raw, "0.8.0")
 
 
 @pytest.mark.parametrize(
@@ -349,7 +387,7 @@ def test_record_cannot_declare_unsafe_or_inconsistent_rows(
     path = next(raw.glob("*.whl"))
     with zipfile.ZipFile(path) as archive:
         files = {name: archive.read(name) for name in archive.namelist()}
-    record = "allonym-0.5.0.dist-info/RECORD"
+    record = "allonym-0.8.0.dist-info/RECORD"
     rows = list(csv.reader(io.StringIO(files[record].decode())))
     if change == "external":
         rows.append(["../../../synthetic-outside-wheel", "", ""])
@@ -374,7 +412,7 @@ def test_record_cannot_declare_unsafe_or_inconsistent_rows(
         else release.ReleaseError
     )
     with pytest.raises(expected_error):
-        release.verify_archives(source, raw, "0.5.0")
+        release.verify_archives(source, raw, "0.8.0")
 
 
 def test_main_keeps_unexpected_failure_diagnostics_closed(

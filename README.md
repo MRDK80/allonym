@@ -17,7 +17,10 @@ The local detection, pseudonymization, artifact preparation, independent
 validation, strict response restoration and key-management stages are implemented,
 along with a stable library API.
 
-[Allonym 0.8.0 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.0) is available on PyPI.
+[Allonym 0.8.1 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.1) corrects
+the installation command in the package description. The CLI and Library API
+are unchanged from 0.8.0.
+
 Upgrading from 0.7.0? Check your detector and routing YAML settings.
 For plain-text restore, the reply and the restored text must each fit within
 512 KiB in UTF-8. See the [upgrade guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#candidate-upgrade)
@@ -94,12 +97,12 @@ system backends before accessing keys. Allonym does not support a
 <!-- pgw-section: installation -->
 ## Installation
 
-For the CLI, use pipx with Python 3.11 or 3.12. Allonym
-[`0.8.0` Beta](https://pypi.org/project/allonym/0.8.0/) is available on PyPI.
-If pipx is already installed, on Linux with `python3.12` available:
+For the CLI, use pipx with Python 3.11 or 3.12. Once
+[0.8.1 Beta is on PyPI](https://pypi.org/project/allonym/0.8.1/),
+run these commands on Linux with pipx and `python3.12` installed.
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.0"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.1"
 allonym --help
 allonym doctor
 ```

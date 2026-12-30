@@ -4,11 +4,11 @@
 
 Python 3.11 and 3.12 are supported on Linux and Windows. Check the selected
 interpreter; `requires-python >=3.11` does not expand the tested matrix.
-These commands install the exact
-[Allonym `0.8.0` Beta](https://pypi.org/project/allonym/0.8.0/)
-from the public PyPI index. Its source is pinned by
-[tag `v0.8.0`](https://github.com/MRDK80/allonym/releases/tag/v0.8.0).
-If you use 0.7.0, read the [upgrade guide](#candidate-upgrade) first.
+Use the commands below once
+[Allonym 0.8.1 Beta is on PyPI](https://pypi.org/project/allonym/0.8.1/).
+Check the release source against
+[tag `v0.8.1`](https://github.com/MRDK80/allonym/releases/tag/v0.8.1).
+If you use 0.8.0, read the [upgrade guide](#candidate-upgrade) first.
 
 Choose pipx for the CLI: its environment does not expose the library to your
 Python project. For the library, use a separate venv and pip. Installation needs
@@ -33,7 +33,7 @@ instead of the default 3.12.
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.8.0"
+Source="allonym==0.8.1"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
@@ -57,7 +57,7 @@ interpreter. Activation and ExecutionPolicy changes are unnecessary.
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.8.0'
+$Source = 'allonym==0.8.1'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -93,7 +93,7 @@ metadata: neither `allonym` nor `pgw` has a standalone `--version` flag.
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.8.0"
+Source="allonym==0.8.1"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install --index-url https://pypi.org/simple "$Source"
@@ -109,7 +109,7 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.8.0'
+$Source = 'allonym==0.8.1'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
@@ -243,12 +243,15 @@ examples pass it explicitly. See [ADR-659](ADR-659-installed-profile.md).
 <!-- pgw-section: maintenance -->
 ## Updating and uninstalling
 
-Use the variables from the corresponding installation example. The pipx
-reinstall command uses the recorded source. To change the CLI source, uninstall
-the CLI and repeat the original install with `Source` set to the newly verified
-package version. For the library, point `Source` at
-the verified target before running the upgrade command. Uninstall removes the
-package. Keys, configuration and user files stay in place.
+Use the variables from the corresponding installation example. Run only the
+commands you need. Each maintenance block ends by uninstalling the package.
+
+- **Reinstall the same version.** For the CLI, `pipx reinstall allonym` uses
+  the recorded source. For the library, uninstall Allonym and repeat the
+  `pip install` command with the same `Source` in the same venv.
+- **Change versions.** Follow the [upgrade steps](#candidate-upgrade) below.
+
+Uninstall removes the package. Keys, configuration and user files stay in place.
 Keep the owner-controlled signing profile, keyring key and local artifact pairs
 when changing the installed package. Record the version and release source SHA, then check
 `--describe` and a synthetic restore with the same profile and key after the
@@ -258,10 +261,10 @@ change. Package reinstall is not an archive migration or key backup; do not use
 
 <a id="candidate-upgrade"></a>
 
-### Testing the 0.8.0 Beta upgrade from 0.7.0
+### Testing the 0.8.1 Beta upgrade from 0.8.0
 
 Start a new shell in an empty directory. Use a separate test profile and
-synthetic data. For pipx, set these paths **before installing 0.7.0** and keep
+synthetic data. For pipx, set these paths **before installing 0.8.0** and keep
 them for the entire test. The tool venv alone does not isolate your apps.
 Use the block for your shell.
 
@@ -278,20 +281,20 @@ $env:PIPX_MAN_DIR = Join-Path $PWD '.pipx-man'
 ```
 
 For the baseline install, use the pipx or library venv example above with
-`Source` set to `allonym==0.7.0`. Restore a reply using a synthetic 0.7.0
+`Source` set to `allonym==0.8.0`. Restore a reply using a synthetic 0.8.0
 artifact pair. Save the reply and result for comparison. Keep the profile
 at its original path and reuse the same local keys and artifact pair.
 
-In the same shell, reset `Source="allonym==0.8.0"` in Bash or
-`$Source = 'allonym==0.8.0'` in PowerShell. Follow only the steps for
+In the same shell, reset `Source="allonym==0.8.1"` in Bash or
+`$Source = 'allonym==0.8.1'` in PowerShell. Follow only the steps for
 your installation method.
 
 - **pipx.** Run only the uninstall command below, then repeat just the
-  `pipx install` command above without resetting `Source`. Check for 0.8.0
+  `pipx install` command above without resetting `Source`. Check for 0.8.1
   with the same `pipx list --short` command. Use the `Allonym` and `Pgw`
   paths from the installation example.
 - **venv.** Run only the upgrade command below in the same environment.
-  Check for 0.8.0 with the library metadata check above. Use absolute paths to
+  Check for 0.8.1 with the library metadata check above. Use absolute paths to
   `allonym` and `pgw` in the same directory as `VenvPython`. On Windows
   the filenames are `allonym.exe` and `pgw.exe`.
 
@@ -300,7 +303,7 @@ file and compare it with the original result. Prepare a new synthetic
 example in a fresh artifact directory and restore to another unused path.
 Check that the result matches the input. Close the test shell when done.
 
-Review these changes before upgrading.
+If you are upgrading from 0.7.0, review the following changes introduced in 0.8.0.
 
 - **Detector and routing settings.** Select the existing signing profile
   explicitly and supply the detector YAML during prepare. Use one UTF-8
@@ -391,9 +394,9 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - For unsupported Python, install 3.11/3.12 and create a new environment rather
   than changing system packages. Investigate missing-dependency FAILURE in the
   selected environment; do not disable TLS or security controls.
-- Set `Source` to `allonym[ocr]==0.8.0` for [local OCR of images](image-ocr.md)
+- Set `Source` to `allonym[ocr]==0.8.1` for [local OCR of images](image-ocr.md)
   and [supported PDF scans](ADR-620-local-pdf-scan-ocr.md), or to
-  `allonym[pdf]==0.8.0` for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
+  `allonym[pdf]==0.8.1` for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
   See the [dependency contract](DEPENDENCIES.md) for prerequisites and development tools.
 
 Next: the [synthetic quickstart](../examples/01_quickstart.py) and

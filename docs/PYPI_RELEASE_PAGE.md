@@ -28,6 +28,10 @@ release's distribution metadata. The 0.8.0 description still shows the
 previous 0.7.0 install command. Use `allonym==0.8.0` for this release.
 Editing the repository README only affects future builds.
 
+For the 0.8.1 Beta candidate, check that the README and both archive
+descriptions show `allonym==0.8.1`. After publication, compare the command on
+the versioned PyPI page with the one in the verified archives.
+
 ## Release checks
 
 Before building a release, update the versioned PyPI and tag links, quick

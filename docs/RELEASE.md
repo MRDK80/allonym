@@ -92,10 +92,10 @@ resolve the discrepancy under the existing recovery and owner-approval rules;
 do not move the tag or overwrite the published version. These checks cover the
 observed release and synthetic scenarios, not every dependency or user workflow.
 
-Allonym [0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) опубликован с
-[тега v0.7.0](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
+Allonym [0.8.0 Beta](https://pypi.org/project/allonym/0.8.0/) опубликован с
+[тега v0.8.0](https://github.com/MRDK80/allonym/releases/tag/v0.8.0).
 Итоги выпуска и проверок установки на Linux и Windows зафиксированы в
-[#628](https://github.com/MRDK80/allonym/issues/628). Версия, SHA исходников,
+[#691](https://github.com/MRDK80/allonym/issues/691#issuecomment-8228389842). Версия, SHA исходников,
 тег и публикация каждого следующего выпуска утверждаются отдельно.
 
 ## Evidence и recovery

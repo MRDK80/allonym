@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: d30c4eedb8e2d9514cc28ac0da49cb6b997a7049
+Reviewed against commit: 3f4ae00824e3af6279adb8072ee2cde5c6db7756
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -26,11 +26,13 @@ Translation status: current
 
 Реализованы этапы Э1–Э8 и стабильный библиотечный API: локальная детекция,
 псевдонимизация, подготовка артефактов, независимая валидация, строгое
-восстановление ответа и управление ключом. Allonym 0.7.0 Beta опубликован
-на PyPI. В этом дереве исходников готовится кандидат 0.8.0 Beta. Изменения и
-порядок локальной проверки обновления описаны в
-[`CHANGELOG.md`](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md)
-и [инструкции обновления](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#candidate-upgrade).
+восстановление ответа и управление ключом.
+
+[Allonym 0.8.0 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.0) опубликован на PyPI.
+Если вы переходите с 0.7.0, проверьте настройки YAML детектора и маршрутизации.
+При восстановлении обычного текста ответ и результат могут занимать до 512 КиБ
+каждый в UTF-8. См. [инструкцию по обновлению](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#candidate-upgrade)
+и [список изменений](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
 <!-- pgw-section: protection-boundary -->
 ## Границы защиты
@@ -101,23 +103,23 @@ Backend выбирается средствами библиотеки `keyring`
 ## Установка
 
 Для CLI используйте pipx с Python 3.11 или 3.12. Allonym
-[`0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/) доступен на PyPI.
+[`0.8.0` Beta](https://pypi.org/project/allonym/0.8.0/) доступен на PyPI.
 Если pipx уже установлен (Linux с доступным `python3.12`):
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.7.0"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.0"
 allonym --help
 allonym doctor
 ```
 
 Если `allonym` ещё не доступен в PATH, используйте путь, показанный pipx.
-[Полная инструкция](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md) содержит отдельные Linux/Windows
+[Полная инструкция](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md) содержит отдельные Linux/Windows
 PowerShell команды без изменения shell profile, bootstrap pipx, Library API
 через venv/pip, обновление, удаление и безопасную диагностику.
 
 Для разработки и quality gate используйте [CONTRIBUTING.md](https://github.com/MRDK80/allonym/blob/main/CONTRIBUTING.md).
 Карта зависимостей и дополнений `dev`, `ocr` и `pdf` — в
-[DEPENDENCIES.md](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.md). Продуктовых NER/proxy/provider extras нет.
+[руководстве по зависимостям](https://github.com/MRDK80/allonym/blob/main/docs/DEPENDENCIES.ru.md). Продуктовых NER/proxy/provider extras нет.
 
 ## Первый запуск
 

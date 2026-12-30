@@ -19,11 +19,12 @@
 - Checkout tooling соответствует проверенному policy SHA; выбраны Python 3.11/3.12
   и новая пустая временная папка вне checkout. Существующий результат не перезаписывается.
 
-Для [Allonym 0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) использовались
-[GitHub run 52160825136](https://github.com/MRDK80/allonym/actions/runs/52160825136)
-и тег [`v0.7.0`](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
+Для [Allonym 0.8.0 Beta](https://pypi.org/project/allonym/0.8.0/) использовались
+[GitHub run 52787118494](https://github.com/MRDK80/allonym/actions/runs/52787118494)
+(попытка 1) и тег [`v0.8.0`](https://github.com/MRDK80/allonym/releases/tag/v0.8.0)
+на коммите `50df9e5a211bc758036ab9d628afd79903a088f2`.
 Результаты установок на Linux и Windows приведены в
-[#628](https://github.com/MRDK80/allonym/issues/628). Номер и операции
+[#691](https://github.com/MRDK80/allonym/issues/691#issuecomment-8228389842). Номер и операции
 следующего выпуска подтверждаются отдельно.
 
 ## Linux

@@ -15,8 +15,10 @@ on the local system.
 
 The local detection, pseudonymization, artifact preparation, independent
 validation, strict response restoration and key-management stages are implemented,
-along with a stable library API. The published `0.7.0` release declares
-`Development Status :: 4 - Beta`. See the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
+along with a stable library API. Allonym 0.7.0 Beta is published on PyPI.
+This source tree prepares the 0.8.0 Beta candidate. For changes and local
+upgrade testing, see the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md)
+and [upgrade guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#candidate-upgrade).
 
 This English entry point is part of an ongoing documentation migration. Linked
 guides may still be in Russian. CLI text follows the approved English default;

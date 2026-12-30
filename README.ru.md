@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 3f4ae00824e3af6279adb8072ee2cde5c6db7756
+Reviewed against commit: 325ee75b4f9bad0319efb79f4a54a4f478cf1356
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -28,7 +28,10 @@ Translation status: current
 псевдонимизация, подготовка артефактов, независимая валидация, строгое
 восстановление ответа и управление ключом.
 
-[Allonym 0.8.0 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.0) опубликован на PyPI.
+[Allonym 0.8.1 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.1) исправляет
+команду установки в описании пакета. CLI и Library API остались такими же,
+как в версии 0.8.0.
+
 Если вы переходите с 0.7.0, проверьте настройки YAML детектора и маршрутизации.
 При восстановлении обычного текста ответ и результат могут занимать до 512 КиБ
 каждый в UTF-8. См. [инструкцию по обновлению](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#candidate-upgrade)
@@ -102,12 +105,12 @@ Backend выбирается средствами библиотеки `keyring`
 <!-- pgw-section: installation -->
 ## Установка
 
-Для CLI используйте pipx с Python 3.11 или 3.12. Allonym
-[`0.8.0` Beta](https://pypi.org/project/allonym/0.8.0/) доступен на PyPI.
-Если pipx уже установлен (Linux с доступным `python3.12`):
+Для CLI используйте pipx с Python 3.11 или 3.12. После публикации
+[версии 0.8.1 Beta на PyPI](https://pypi.org/project/allonym/0.8.1/)
+выполните эти команды в Linux с установленными pipx и `python3.12`.
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.0"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.1"
 allonym --help
 allonym doctor
 ```

@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: e31f1ea7fd181101a1344c6935c9792fd7f46f8a
+Reviewed against commit: d30c4eedb8e2d9514cc28ac0da49cb6b997a7049
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -26,9 +26,11 @@ Translation status: current
 
 Реализованы этапы Э1–Э8 и стабильный библиотечный API: локальная детекция,
 псевдонимизация, подготовка артефактов, независимая валидация, строгое
-восстановление ответа и управление ключом. Метаданные опубликованной версии `0.7.0` указывают
-`Development Status :: 4 - Beta`. История изменений — в
-[`CHANGELOG.md`](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
+восстановление ответа и управление ключом. Allonym 0.7.0 Beta опубликован
+на PyPI. В этом дереве исходников готовится кандидат 0.8.0 Beta. Изменения и
+порядок локальной проверки обновления описаны в
+[`CHANGELOG.md`](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md)
+и [инструкции обновления](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#candidate-upgrade).
 
 <!-- pgw-section: protection-boundary -->
 ## Границы защиты

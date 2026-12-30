@@ -60,6 +60,16 @@ def test_pyproject_declares_version_dynamic() -> None:
     assert dynamic_table["version"] == {"attr": _VERSION_ATTR}
 
 
+def test_installed_distribution_has_beta_classifier() -> None:
+    metadata = importlib.metadata.metadata(_DISTRIBUTION_NAME)
+    classifiers = metadata.get_all("Classifier") or []
+    assert [
+        classifier
+        for classifier in classifiers
+        if classifier.startswith("Development Status ::")
+    ] == ["Development Status :: 4 - Beta"]
+
+
 def test_version_readable_without_distribution_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

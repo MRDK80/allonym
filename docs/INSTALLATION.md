@@ -261,20 +261,42 @@ change. Package reinstall is not an archive migration or key backup; do not use
 
 ### Testing the 0.8.0 Beta upgrade from 0.7.0
 
-Use an isolated pipx environment or venv with 0.7.0 and synthetic data.
-Keep the profile at its original path and reuse the same local keys and
-artifact pair. Before changing versions, confirm that you can restore a
-synthetic 0.7.0 artifact pair and retain the reply and expected result.
+Start a new shell in an empty directory. Use a separate test profile and
+synthetic data. For pipx, set these paths **before installing 0.7.0** and keep
+them for the entire test. The tool venv alone does not isolate your apps.
+Use the block for your shell.
+
+```bash
+export PIPX_HOME="$PWD/.pipx-home"
+export PIPX_BIN_DIR="$PWD/.pipx-bin"
+export PIPX_MAN_DIR="$PWD/.pipx-man"
+```
+
+```powershell
+$env:PIPX_HOME = Join-Path $PWD '.pipx-home'
+$env:PIPX_BIN_DIR = Join-Path $PWD '.pipx-bin'
+$env:PIPX_MAN_DIR = Join-Path $PWD '.pipx-man'
+```
+
+Install 0.7.0 using the pipx or library venv example above. Restore a synthetic
+0.7.0 artifact pair and retain the reply and expected result. Keep the profile
+at its original path and reuse the same local keys and artifact pair.
 
 Set `Source` to the absolute path of a verified local 0.8.0 wheel and record
-its source commit and SHA-256. For pipx, use the uninstall line below, then
-repeat the install step with the wheel path in `Source`. For venv, use the
-upgrade line below and retain the environment. The index option allows
-dependency downloads. Confirm version `0.8.0` with
-`pipx list --short` or the library metadata check above. Check
-`allonym --describe` and `pgw --describe`, restore the retained synthetic
-reply, and compare the result with the one recorded before upgrading. Run a
-new synthetic prepare and restore and compare the result with the input.
+its source commit and SHA-256. The index option allows dependency downloads.
+
+- **pipx.** Run only the uninstall command below, then repeat just the
+  `pipx install` command above without resetting `Source`. Check for 0.8.0
+  with the same `pipx list --short` command. Use the `Allonym` and `Pgw`
+  paths from the installation example.
+- **venv.** Run only the upgrade command below in the same environment.
+  Check for 0.8.0 with the library metadata check above. Use the two commands
+  in `.venv/bin/` on Linux or `.venv\Scripts\` on Windows.
+
+Run both commands with `--describe`. Restore the retained reply to a new
+file and compare it with the original result. Prepare a new synthetic
+example in a fresh artifact directory and restore to another unused path.
+Check that the result matches the input. Close the test shell when done.
 
 Review these changes before trying the candidate.
 

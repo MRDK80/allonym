@@ -15,10 +15,13 @@ on the local system.
 
 The local detection, pseudonymization, artifact preparation, independent
 validation, strict response restoration and key-management stages are implemented,
-along with a stable library API. Allonym 0.7.0 Beta is published on PyPI.
-This source tree prepares the 0.8.0 Beta candidate. For changes and local
-upgrade testing, see the [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md)
-and [upgrade guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#candidate-upgrade).
+along with a stable library API.
+
+[Allonym 0.8.0 Beta](https://github.com/MRDK80/allonym/releases/tag/v0.8.0) is available on PyPI.
+Upgrading from 0.7.0? Check your detector and routing YAML settings.
+For plain-text restore, the reply and the restored text must each fit within
+512 KiB in UTF-8. See the [upgrade guide](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#candidate-upgrade)
+and [changelog](https://github.com/MRDK80/allonym/blob/main/CHANGELOG.md).
 
 This English entry point is part of an ongoing documentation migration. Linked
 guides may still be in Russian. CLI text follows the approved English default;
@@ -92,11 +95,11 @@ system backends before accessing keys. Allonym does not support a
 ## Installation
 
 For the CLI, use pipx with Python 3.11 or 3.12. Allonym
-[`0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/) is available on PyPI.
+[`0.8.0` Beta](https://pypi.org/project/allonym/0.8.0/) is available on PyPI.
 If pipx is already installed, on Linux with `python3.12` available:
 
 ```bash
-pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.7.0"
+pipx install --python python3.12 --index-url https://pypi.org/simple "allonym==0.8.0"
 allonym --help
 allonym doctor
 ```

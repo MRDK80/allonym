@@ -20,11 +20,13 @@ retaining containment, private-file, symlink, encoding and anchor checks. It doe
 not establish remote availability or semantic translation equivalence. Other
 paired guides retain directory-relative links.
 
-[Allonym 0.7.0 Beta](https://pypi.org/project/allonym/0.7.0/) is published.
+[Allonym 0.8.0 Beta](https://pypi.org/project/allonym/0.8.0/) is published.
 Keep the exact package version in README and INSTALLATION synchronized across
 both languages. Release-facing link changes go through the project's approved
 roadmap merge. A published PyPI page displays the description embedded in that
-release's distribution metadata.
+release's distribution metadata. The 0.8.0 description still shows the
+previous 0.7.0 install command. Use `allonym==0.8.0` for this release.
+Editing the repository README only affects future builds.
 
 ## Artifact and rendering verification
 

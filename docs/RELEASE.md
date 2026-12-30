@@ -35,8 +35,11 @@ lock настроек или защитой от последующей комп
 Перед сборкой укажите версию из `src/allonym/__init__.py` в обоих README
 и обеих версиях `docs/INSTALLATION.md`. Сверьте ссылки на PyPI и тег,
 команды pipx и venv для Bash и PowerShell и дополнения OCR и PDF.
-Предыдущую версию в примере миграции сохраните. Локально проверить
-инструкции можно из корня доверенной рабочей копии без сети.
+Для кандидата 0.8.1 Beta проверьте, что команды установки указывают
+`allonym==0.8.1`, а пример обновления начинается с `allonym==0.8.0`.
+Отдельно проверьте переустановку той же версии. Ссылки на PyPI и тег
+`v0.8.1` рассчитаны на публикацию. Локально проверить соответствие версии
+командам установки можно из корня доверенной рабочей копии без сети.
 
 ```bash
 python -c "from pathlib import Path; from tools.release_docs import verify_release_docs; from tools.verify_package_build import canonical_version; verify_release_docs(Path('.'), canonical_version(Path('src/allonym/__init__.py')))"

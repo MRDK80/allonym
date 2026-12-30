@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [0.8.1]
+
+Allonym 0.8.1 Beta candidate. The CLI, Library API and dependencies are
+unchanged from 0.8.0. Both `allonym` and `pgw` remain available.
+
+### Fixed
+
+- The package description now shows the install command for 0.8.1.
+  The published 0.8.0 description pointed to 0.7.0. See the
+  [upgrade guide](docs/INSTALLATION.md#candidate-upgrade) for the move from
+  0.8.0 to 0.8.1.
+
+### Added
+
+- Release checks compare the English and Russian installation instructions
+  with the package version and both distribution descriptions with the
+  English README (#703).
+
 ## [0.8.0]
 
 Allonym 0.8.0 Beta candidate. Both `allonym` and `pgw` are available.

@@ -5,6 +5,37 @@
 
 ## [Unreleased]
 
+## [0.8.0]
+
+Allonym 0.8.0 Beta candidate. Both `allonym` and `pgw` are available.
+Review the entire protected text locally before sending it to an external
+service. Detection can miss sensitive data.
+
+### Changed
+
+- Detector and routing settings require a single UTF-8 YAML mapping with
+  unique keys and supported fields, types and values. Omit the routing option
+  to use built-in defaults. An explicitly selected missing, unreadable or
+  invalid routing file now stops preparation. Public diagnostics for
+  settings failures use a fixed message and may include a parser position
+  (ADR-660, ADR-661).
+- Plain-text restore limits both the reply and the restored result to
+  512 KiB each, measured in UTF-8 bytes. The limits apply to signed and
+  explicitly selected legacy routes in both strict and lenient mode
+  (ADR-669).
+- CLI text and structured file inputs are checked on the opened file before
+  reading. Supported standard-input modes retain their existing byte limits
+  (ADR-658).
+- Digital PDF input requires verified local temporary storage before the
+  first read. Review the full page and transcript locally before confirming
+  the extraction (ADR-657).
+- Each CLI or Library API YAML prepare call reuses its validated input tree.
+  The serialized protected YAML still undergoes independent validation
+  (ADR-682).
+
+See the [upgrade guide](docs/INSTALLATION.md#candidate-upgrade) before testing
+an upgrade from 0.7.0.
+
 ## [0.7.0]
 
 ### Added

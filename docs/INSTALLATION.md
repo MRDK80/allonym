@@ -8,6 +8,8 @@ These commands install the exact
 [Allonym `0.7.0` Beta](https://pypi.org/project/allonym/0.7.0/)
 from the public PyPI index. Its source is pinned by
 [tag `v0.7.0`](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
+To try the unpublished 0.8.0 Beta candidate, follow the
+[local upgrade instructions](#candidate-upgrade).
 
 Choose pipx for the CLI: its environment does not expose the library to your
 Python project. For the library, use a separate venv and pip. Installation needs
@@ -254,6 +256,52 @@ when changing the installed package. Record the version and release source SHA, 
 change. Package reinstall is not an archive migration or key backup; do not use
 `allonym key create --force` as an update step. See the
 [CLI journey](../examples/06_cli_round_trip.md) for local review and restore.
+
+<a id="candidate-upgrade"></a>
+
+### Testing the 0.8.0 Beta upgrade from 0.7.0
+
+Use an isolated pipx environment or venv with 0.7.0 and synthetic data.
+Keep the profile at its original path and reuse the same local keys and
+artifact pair. Before changing versions, confirm that you can restore a
+synthetic 0.7.0 artifact pair and retain the reply and expected result.
+
+Set `Source` to the absolute path of a verified local 0.8.0 wheel and record
+its source commit and SHA-256. For pipx, use the uninstall line below, then
+repeat the install step with the wheel path in `Source`. For venv, use the
+upgrade line below and retain the environment. The index option allows
+dependency downloads. Confirm version `0.8.0` with
+`pipx list --short` or the library metadata check above. Check
+`allonym --describe` and `pgw --describe`, restore the retained synthetic
+reply, and compare the result with the one recorded before upgrading. Run a
+new synthetic prepare and restore and compare the result with the input.
+
+Review these changes before trying the candidate.
+
+- **Detector and routing settings.** Select the existing signing profile
+  explicitly and supply the detector YAML during prepare. Use one UTF-8
+  mapping per settings file. Remove duplicate and unknown keys, expand
+  `<<` merges, remove recursive references and correct field types. Quote
+  values intended as strings when YAML would interpret them as another type.
+  Use `{}` for an explicit file selecting defaults and omit `rules` or use
+  `rules: {}` in place of `rules: null`. To select built-in routing, omit
+  `--routing` or set `GatewayConfig.routing_config_path=None`. A missing,
+  unreadable or invalid routing file supplied explicitly causes a
+  configuration error before publishing artifacts. See [ADR-660](ADR-660-routing-config.md)
+  and the [public diagnostics](ADR-661-configuration-diagnostics.md).
+- **Plain-text restore.** Keep both the reply and the restored text within
+  524,288 bytes (512 KiB) each, measured in UTF-8. Signed and explicitly
+  selected legacy routes use the limits in strict and lenient mode. A refusal
+  produces no new plaintext output. Structured formats retain their own
+  limits. See [ADR-669](ADR-669-plain-text-restore-limits.md).
+- **Digital PDF.** Use a temporary directory that Allonym can verify is local.
+  If verification fails, preparation stops before reading the PDF. Verify a
+  local test run and review the full page and transcript before confirming.
+  See [ADR-657](ADR-657-local-digital-pdf-temp.md).
+- **YAML documents.** Each prepare call reuses its checked input tree and
+  independently validates the serialized protected YAML. The document
+  format and input limits continue to follow [ADR-440](ADR-440-structured-yaml.md).
+  See [ADR-682](ADR-682-yaml-prepare.md).
 
 ### pipx, Linux
 

@@ -32,6 +32,7 @@ import tempfile
 import textwrap
 import tomllib
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from email import message_from_bytes, message_from_string
 from email.message import Message
@@ -359,20 +360,8 @@ def verify_artifact_contents(source: Path, sdist: Path, wheel: Path) -> None:
 
 
 
-def verify_public_metadata(source: Path, sdist: Path, wheel: Path) -> None:
-    """Check both distribution descriptions against canonical source metadata."""
-    project = tomllib.loads((source / "pyproject.toml").read_text("utf-8"))["project"]
-    if project.get("readme") != "README.md":
-        raise BuildGateError("public long description must use README.md")
-    readme = (source / "README.md").read_text("utf-8").rstrip("\n")
-    expected = {
-        "Name": project["name"],
-        "Summary": project["description"],
-        "Requires-Python": project["requires-python"],
-        "Description-Content-Type": "text/markdown",
-        "Keywords": ",".join(project["keywords"]),
-    }
-    urls = sorted(f"{name}, {url}" for name, url in project["urls"].items())
+def public_metadata(sdist: Path, wheel: Path) -> Iterator[Message]:
+    """Read the unique wheel METADATA and root sdist PKG-INFO as UTF-8 data."""
     payloads: list[bytes] = []
     with zipfile.ZipFile(wheel) as archive:
         names = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
@@ -393,7 +382,27 @@ def verify_public_metadata(source: Path, sdist: Path, wheel: Path) -> None:
         with handle:
             payloads.append(handle.read())
     for raw in payloads:
-        message = message_from_string(raw.decode("utf-8").replace("\r\n", "\n"))
+        try:
+            yield message_from_string(raw.decode("utf-8").replace("\r\n", "\n"))
+        except UnicodeDecodeError:
+            raise BuildGateError("invalid public metadata encoding") from None
+
+
+def verify_public_metadata(source: Path, sdist: Path, wheel: Path) -> None:
+    """Check both distribution descriptions against canonical source metadata."""
+    project = tomllib.loads((source / "pyproject.toml").read_text("utf-8"))["project"]
+    if project.get("readme") != "README.md":
+        raise BuildGateError("public long description must use README.md")
+    readme = (source / "README.md").read_text("utf-8").rstrip("\n")
+    expected = {
+        "Name": project["name"],
+        "Summary": project["description"],
+        "Requires-Python": project["requires-python"],
+        "Description-Content-Type": "text/markdown",
+        "Keywords": ",".join(project["keywords"]),
+    }
+    urls = sorted(f"{name}, {url}" for name, url in project["urls"].items())
+    for message in public_metadata(sdist, wheel):
         for name, value in expected.items():
             if header_values(message, name) != (value,):
                 raise BuildGateError(f"public metadata mismatch: {name}")
@@ -746,6 +755,7 @@ def verify_build(
             sys.executable, str(source / "tools" / "verify_installation_docs.py"),
             "--document", str(source / "docs" / "INSTALLATION.md"),
             "--temp-root", str(temp_root / "documented-installations"),
+            "--candidate-wheel", str(wheel),
         ])
 
         source_sha = run(["git", "rev-parse", "HEAD"], cwd=repo_root).strip()

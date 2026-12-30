@@ -26,7 +26,10 @@ from typing import Any
 
 # Resolve policy helpers, never modules from the source checkout or artifact.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tools.release_docs import ReleaseDocsError, verify_release_docs  # noqa: E402
+from tools.release_metadata import verify_release_metadata  # noqa: E402
 from tools.verify_package_build import (  # noqa: E402
+    BuildGateError,
     canonical_version,
     validate_license_contract,
     verify_artifact_contents,
@@ -423,6 +426,13 @@ def evidence(
 ) -> str:
     version, tag, job_id = admit(context, source, policy, get)
     files = verify_archives(source, raw, version)
+    # Only the trusted policy reads the candidate. Never run its examples here.
+    wheel, sdist = files
+    try:
+        verify_release_docs(source, version)
+        verify_release_metadata(source, sdist, wheel, version)
+    except (ReleaseDocsError, BuildGateError) as exc:
+        raise ReleaseError("invalid release documentation") from exc
     output.mkdir(parents=True, exist_ok=False)
     dist = output / "dist"
     dist.mkdir()

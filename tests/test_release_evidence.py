@@ -446,3 +446,74 @@ def test_main_keeps_unexpected_failure_diagnostics_closed(
         "",
         "Release verification failed; publication is blocked.\n",
     )
+
+
+@pytest.mark.usefixtures("sandbox")
+@pytest.mark.parametrize("mode", ["dry-run", "publish"])
+@pytest.mark.parametrize(
+    "stale", [False, True], ids=["upgrade-example", "stale-defaults"]
+)
+def test_release_main_checks_080_documentation(
+    mode: str,
+    stale: bool,
+    candidate: tuple[Path, Path, Path],
+    context: release.Context,
+    api: dict[str, dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from functools import partial
+
+    source, policy, raw = candidate
+    for name in ("README", "docs/INSTALLATION"):
+        for suffix in (".md", ".ru.md"):
+            path = source / (name + suffix)
+            text = path.read_text(encoding="utf-8")
+            assert "allonym==0.8.0" in text
+            if name == "docs/INSTALLATION" and "allonym==0.7.0" not in text:
+                text += "\nUpgrade baseline: `allonym==0.7.0`\n"
+            if stale:
+                text = text.replace("==0.8.0", "==0.7.0")
+            path.write_text(text, encoding="utf-8")
+    # Both distributions must embed the same README, even when it is stale.
+    build_fixtures(source, raw)
+
+    run = replace(context, mode=mode, tag="v0.8.0" if mode == "publish" else "")
+    monkeypatch.setattr(release.Context, "environment", lambda: run)
+    monkeypatch.setattr(
+        release, "evidence", partial(release.evidence, get=api.__getitem__)
+    )
+    output = tmp_path / "verified"
+    actions = tmp_path / "actions-output"
+    summary = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(actions))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "release_evidence",
+            "--source", str(source),
+            "--policy", str(policy),
+            "--raw", str(raw),
+            "--output", str(output),
+        ],
+    )
+
+    result = release.main()
+    if stale:
+        assert result == 1
+        assert capsys.readouterr() == (
+            "",
+            "Release verification failed; publication is blocked.\n",
+        )
+        assert not output.exists()
+        assert not actions.exists()
+        assert not summary.exists()
+    else:
+        assert result == 0
+        digest = hashlib.sha256((output / "SHA256SUMS").read_bytes()).hexdigest()
+        assert actions.read_text(encoding="utf-8").splitlines() == [
+            f"sums_sha256={digest}",
+            f"publish_ready={str(mode == 'publish').lower()}",
+        ]

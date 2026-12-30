@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 3f4ae00824e3af6279adb8072ee2cde5c6db7756
+Reviewed against commit: 325ee75b4f9bad0319efb79f4a54a4f478cf1356
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных

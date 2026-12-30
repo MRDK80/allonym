@@ -290,8 +290,9 @@ its source commit and SHA-256. The index option allows dependency downloads.
   with the same `pipx list --short` command. Use the `Allonym` and `Pgw`
   paths from the installation example.
 - **venv.** Run only the upgrade command below in the same environment.
-  Check for 0.8.0 with the library metadata check above. Use the two commands
-  in `.venv/bin/` on Linux or `.venv\Scripts\` on Windows.
+  Check for 0.8.0 with the library metadata check above. Use absolute paths to
+  `allonym` and `pgw` in the same directory as `VenvPython`. On Windows
+  the filenames are `allonym.exe` and `pgw.exe`.
 
 Run both commands with `--describe`. Restore the retained reply to a new
 file and compare it with the original result. Prepare a new synthetic

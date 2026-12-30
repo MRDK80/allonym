@@ -3,17 +3,17 @@
 [English](INSTALLATION.md) | [Русский](INSTALLATION.ru.md)
 
 Translation of: INSTALLATION.md  
-Reviewed against commit: 72d89248c05d382fd010810908c54106f6792cea
+Reviewed against commit: 3f4ae00824e3af6279adb8072ee2cde5c6db7756
 Translation status: current
 
 Поддерживаются Python 3.11 и 3.12 на Linux и Windows. Проверьте версию
 выбранного интерпретатора; `requires-python >=3.11` не расширяет tested matrix.
 Команды ниже устанавливают точную
-[бета-версию Allonym `0.7.0`](https://pypi.org/project/allonym/0.7.0/)
+[бета-версию Allonym `0.8.0`](https://pypi.org/project/allonym/0.8.0/)
 из публичного индекса PyPI. Исходники закреплены тегом
-[`v0.7.0`](https://github.com/MRDK80/allonym/releases/tag/v0.7.0).
-Для проверки ещё не опубликованного кандидата 0.8.0 Beta используйте
-[инструкцию локального обновления](#candidate-upgrade).
+[`v0.8.0`](https://github.com/MRDK80/allonym/releases/tag/v0.8.0).
+Если у вас установлена версия 0.7.0, сначала прочитайте
+[инструкцию по обновлению](#candidate-upgrade).
 
 Для CLI выберите pipx: его отдельное окружение не делает Library API доступным
 вашему Python-проекту. Для Library API используйте отдельный venv с pip.
@@ -39,7 +39,7 @@ Python 3.11 вместо используемого по умолчанию 3.12
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.7.0"
+Source="allonym==0.8.0"
 "$Python" -m venv .pipx-tools
 PipxPython="$PWD/.pipx-tools/bin/python"
 "$PipxPython" -m pip install pipx
@@ -63,7 +63,7 @@ Pgw="$PipxBin/pgw"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.7.0'
+$Source = 'allonym==0.8.0'
 & $Python -m venv .pipx-tools
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $PipxPython = Join-Path $PWD '.pipx-tools\Scripts\python.exe'
@@ -99,7 +99,7 @@ metadata: ни у `allonym`, ни у `pgw` нет отдельного флаг�
 ```bash
 set -e
 Python="${ALLONYM_PYTHON:-python3.12}"
-Source="allonym==0.7.0"
+Source="allonym==0.8.0"
 "$Python" -m venv .venv
 VenvPython="$PWD/.venv/bin/python"
 "$VenvPython" -m pip install --index-url https://pypi.org/simple "$Source"
@@ -115,7 +115,7 @@ VenvPython="$PWD/.venv/bin/python"
 ```powershell
 $ErrorActionPreference = 'Stop'
 $Python = if ($env:ALLONYM_PYTHON) { $env:ALLONYM_PYTHON } else { 'python' }
-$Source = 'allonym==0.7.0'
+$Source = 'allonym==0.8.0'
 & $Python -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'venv failed' }
 $VenvPython = Join-Path $PWD '.venv\Scripts\python.exe'
@@ -267,7 +267,7 @@ CLI, удалите CLI и повторите исходную установк�
 
 <a id="candidate-upgrade"></a>
 
-### Проверка обновления с 0.7.0 до кандидата 0.8.0 Beta
+### Проверка обновления с 0.7.0 до 0.8.0 Beta
 
 Откройте новую оболочку в пустом каталоге. Используйте отдельный тестовый
 профиль и синтетические данные. Для pipx задайте пути **до установки 0.7.0**
@@ -286,14 +286,14 @@ $env:PIPX_BIN_DIR = Join-Path $PWD '.pipx-bin'
 $env:PIPX_MAN_DIR = Join-Path $PWD '.pipx-man'
 ```
 
-Установите 0.7.0 по примеру выше для pipx или venv библиотеки. Восстановите
-синтетическую пару артефактов 0.7.0 и сохраните ответ и ожидаемый результат.
-Оставьте профиль по исходному пути и используйте те же локальные ключи и
-пару артефактов.
+Для исходной установки в примере pipx или venv выше замените значение
+`Source` на `allonym==0.7.0`. Восстановите ответ по синтетической паре
+артефактов версии 0.7.0. Сохраните ответ и результат для сравнения.
+Оставьте профиль по исходному пути и используйте те же ключи и артефакты.
 
-Задайте в `Source` абсолютный путь к проверенному локальному wheel 0.8.0 и
-запишите SHA исходного коммита и SHA-256 файла. Параметр индекса разрешает
-загрузку зависимостей.
+В той же оболочке верните `Source="allonym==0.8.0"` в Bash или
+`$Source = 'allonym==0.8.0'` в PowerShell. Дальше выполните только шаги
+для выбранного способа установки.
 
 - **pipx.** Выполните только команду удаления ниже, затем повторите только
   команду `pipx install` выше, сохранив новое значение `Source`. Проверьте
@@ -310,7 +310,7 @@ $env:PIPX_MAN_DIR = Join-Path $PWD '.pipx-man'
 свободному пути. Сравните результат с исходным текстом. Закройте тестовую
 оболочку после проверки.
 
-Перед проверкой кандидата учтите следующие изменения.
+Перед обновлением учтите следующие изменения.
 
 - **Настройки детектора и маршрутизации.** Явно выбирайте существующий
   профиль подписи и указывайте YAML детектора при подготовке. В каждом файле
@@ -403,9 +403,9 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
   состоянию выбранного окружения; не отключайте TLS или security controls.
 - Для [локального OCR изображений](image-ocr.md) и
   [поддерживаемых PDF-сканов](ADR-620-local-pdf-scan-ocr.md) задайте
-  `Source` как `allonym[ocr]==0.7.0`, для
+  `Source` как `allonym[ocr]==0.8.0`, для
   [локальной обработки цифровых PDF](LIBRARY_API.md#local-digital-pdf-input) — как
-  `allonym[pdf]==0.7.0`. Условия установки и инструменты разработки описаны
+  `allonym[pdf]==0.8.0`. Условия установки и инструменты разработки описаны
   в [карте зависимостей](DEPENDENCIES.ru.md).
 
 После установки — [синтетический quickstart](../examples/01_quickstart.py)
@@ -416,13 +416,15 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 <!-- pgw-section: evidence -->
 ## Evidence
 
-Пин пакета указывает на Allonym 0.7.0 Beta, проверенный в #628. Installation smoke извлекает
-эти именованные блоки и исполняет native bash/PowerShell в новых изолированных
-каталогах. Installer network разрешена; doctor использует принятую ограниченную
-read-only capability-проверку. Отдельный artifact smoke #112 проверяет wheel/sdist
-текущего кандидата. Установка с PyPI проверяет опубликованный релиз. Фактические SHA/jobs и
-результаты фиксируются в PR и post-merge CI отдельно, успех не предполагается
-до первичного результата.
+В [отчёте о выпуске 0.8.0](https://github.com/MRDK80/allonym/issues/691#issuecomment-8228389842)
+приведены результаты установки wheel и sdist с PyPI в чистые venv на Linux
+и Windows. Для автономной проверки на Windows файлы скачали на Linux.
+
+Проверка инструкции выполняет отмеченные блоки Bash и PowerShell в отдельных
+чистых каталогах. Установщик может обращаться к сети. Команда `doctor`
+ограничивается проверками без записи. Отдельная проверка #112 устанавливает
+wheel и sdist, собранные из проверяемого коммита. Фиксируйте SHA, задания CI
+и результаты отдельно для PR и для коммита после слияния.
 
 Smoke ожидает каждый native блок не более 600 секунд, без автоматических
 повторов. Cleanup process group/tree выполняется best-effort; это не hard

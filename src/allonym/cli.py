@@ -43,9 +43,10 @@ from allonym.config_yaml import ConfigLoadError
 from allonym.docx_document import (
     DocxError,
     is_local_docx_output,
+    read_docx,
     read_docx_response_text,
-    read_docx_text,
 )
+from allonym.docx_xml import DocxLayout
 from allonym.input_parser import read_input, read_structured_input
 from allonym.json_document import DocumentError
 from allonym.keystore import KeyNotFoundError, KeystoreError, get_key
@@ -700,12 +701,12 @@ def _cmd_prepare_pdf_scan(args: argparse.Namespace) -> int:
 
 def _cmd_prepare_docx(args: argparse.Namespace) -> int:
     try:
-        text = read_docx_text(Path(args.file))
+        text, layout = read_docx(Path(args.file))
     except DocxError as exc:
         print(f"BLOCKED: {exc}", file=sys.stderr)
         return 3
     return _prepare_document(
-        args, text, "docx", "text", private=True, local_docx=True
+        args, text, "docx", "text", private=True, local_docx=True, docx_layout=layout,
     )
 
 
@@ -718,14 +719,14 @@ def _cmd_restore_docx(args: argparse.Namespace) -> int:
         return 3
     try:
         path = Path(args.file)
-        text = (
-            read_docx_text(path)
-            if args.response_format == "docx"
-            else read_docx_response_text(path)
-        )
+        layout = None
+        if args.response_format == "docx":
+            text, layout = read_docx(path)
+        else:
+            text = read_docx_response_text(path)
         result = restore_text(
             text, Path(args.route), signing_profile_dir=args.signing_profile,
-            local_docx=True,
+            local_docx=True, response_layout=layout,
         )
         if result.docx_bytes is None:
             raise RestoreError("DOCX restore did not produce a document.")
@@ -812,6 +813,7 @@ def _prepare_document(
     checked_yaml: CheckedYamlSource | None = None,
     private: bool = False,
     local_docx: bool = False,
+    docx_layout: DocxLayout = (),
     local_xlsx: bool = False,
     local_pdf: bool = False,
     local_pdf_scan: bool = False,
@@ -872,6 +874,7 @@ def _prepare_document(
             document_format=document_format,
             checked_yaml=checked_yaml,
             local_docx=local_docx,
+            docx_layout=docx_layout,
             local_xlsx=local_xlsx,
             local_pdf=local_pdf,
             local_pdf_scan=local_pdf_scan,

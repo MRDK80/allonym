@@ -25,6 +25,8 @@ SIGNED_CSV_ROUTE_VERSION = "2.3"
 SIGNED_TSV_ROUTE_VERSION = "2.4"
 SIGNED_DOCX_ROUTE_VERSION = "2.5"
 SIGNED_XLSX_ROUTE_VERSION = "2.6"
+SIGNED_DOCX_TABLE_ROUTE_VERSION = "2.7"
+DOCX_ROUTE_VERSIONS = (SIGNED_DOCX_ROUTE_VERSION, SIGNED_DOCX_TABLE_ROUTE_VERSION)
 STRUCTURED_ROUTE_FORMATS: dict[str, StructuredFormat] = {
     SIGNED_JSON_ROUTE_VERSION: "json",
     SIGNED_YAML_ROUTE_VERSION: "yaml",
@@ -103,13 +105,19 @@ def read_signed_route(keys: SigningKeys, route_path: Path) -> dict[str, Any]:
             raise ValueError
         document_format = data.get("document_format")
         signed_format = STRUCTURED_ROUTE_FORMATS.get(version)
+        if ("docx_layout" in data) != (version == SIGNED_DOCX_TABLE_ROUTE_VERSION):
+            raise ValueError
         if version == SIGNED_ROUTE_VERSION:
             if (
                 document_format in ("docx", "xlsx")
                 or document_format in STRUCTURED_ROUTE_FORMATS.values()
             ):
                 raise ValueError
-        elif version == SIGNED_DOCX_ROUTE_VERSION:
+        elif version in DOCX_ROUTE_VERSIONS:
+            if any(field in data for field in (
+                "xlsx_projection_sha256", *TABLE_ROUTE_DIGEST_FIELDS.values(),
+            )):
+                raise ValueError
             if document_format != "docx" or not _is_sha256(
                 data.get("docx_text_sha256")
             ):

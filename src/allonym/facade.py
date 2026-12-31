@@ -33,9 +33,10 @@ from allonym.config_yaml import ConfigLoadError
 from allonym.docx_document import (
     DocxError,
     is_local_docx_output,
-    read_docx_text,
+    read_docx,
     verified_docx_bytes,
 )
+from allonym.docx_xml import DocxLayout
 from allonym.exceptions import (
     ConfigurationError,
     DetectionError,
@@ -462,11 +463,13 @@ class PrivacyGateway:
         if not is_local_docx_output(output_path):
             raise ConfigurationError("DOCX output requires a .docx file path.")
         try:
-            text = read_docx_text(path)
+            text, layout = read_docx(path)
         except DocxError as exc:
             raise DetectionError(str(exc), status="BLOCKED") from None
         try:
-            prepared = self._prepare(text, "text", correlation_id, local_docx=True)
+            prepared = self._prepare(
+                text, "text", correlation_id, local_docx=True, docx_layout=layout,
+            )
         except DetectionError as exc:
             raise DetectionError(
                 "DOCX preparation was refused.", status=exc.status
@@ -477,7 +480,7 @@ class PrivacyGateway:
             raise KeyStoreError("DOCX preparation could not access its keys.") from None
         try:
             _pipeline._write_atomic(
-                output_path, verified_docx_bytes(prepared.text), overwrite=False
+                output_path, verified_docx_bytes(prepared.text, layout), overwrite=False
             )
         except (OSError, DocxError):
             self.discard(prepared.context)
@@ -529,6 +532,7 @@ class PrivacyGateway:
         *,
         checked_yaml: CheckedYamlSource | None = None,
         local_docx: bool = False,
+        docx_layout: DocxLayout = (),
         xlsx_output: Path | None = None,
         local_pdf: bool = False,
         local_pdf_scan: bool = False,
@@ -564,6 +568,7 @@ class PrivacyGateway:
                 document_format=input_format,
                 checked_yaml=checked_yaml,
                 local_docx=local_docx,
+                docx_layout=docx_layout,
                 local_xlsx=xlsx_output is not None,
                 local_pdf=local_pdf,
                 local_pdf_scan=local_pdf_scan,
@@ -708,11 +713,14 @@ class PrivacyGateway:
         if not is_local_docx_output(output_path):
             raise ConfigurationError("DOCX output requires a .docx file path.")
         try:
-            text = read_docx_text(response) if isinstance(response, Path) else response
+            text, layout = (
+                read_docx(response) if isinstance(response, Path) else (response, None)
+            )
         except DocxError:
             raise RestoreError("Invalid DOCX response.") from None
         return self._restore_response(
-            text, context, correlation_id, docx_output=output_path
+            text, context, correlation_id, docx_output=output_path,
+            response_layout=layout,
         )
 
     def restore_xlsx(
@@ -754,6 +762,7 @@ class PrivacyGateway:
         *,
         legacy_unsigned: bool = False,
         docx_output: Path | None = None,
+        response_layout: DocxLayout | None = None,
         xlsx_output: Path | None = None,
     ) -> RestoredPayload:
         if not isinstance(legacy_unsigned, bool):
@@ -778,6 +787,7 @@ class PrivacyGateway:
                 signing_profile_dir=self._config.signing_profile_dir,
                 legacy_unsigned=legacy_unsigned,
                 local_docx=docx_output is not None,
+                response_layout=response_layout,
                 local_xlsx=xlsx_output is not None,
             )
         except _InternalStrictError as exc:

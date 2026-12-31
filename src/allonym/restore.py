@@ -49,9 +49,10 @@ from allonym.artifact_signing import (
     DOCX_ROUTE_VERSIONS,
     SIGNED_DOCX_TABLE_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
-    SIGNED_XLSX_ROUTE_VERSION,
+    SIGNED_XLSX_SHEETS_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
+    XLSX_ROUTE_VERSIONS,
     ArtifactIntegrityError,
     read_signed_manifest,
     read_signed_route,
@@ -91,6 +92,7 @@ from allonym.structured_document import (
 from allonym.xlsx_document import (
     MAX_XLSX_TEXT_BYTES,
     XlsxError,
+    is_multi_sheet_projection,
     parse_xlsx_projection,
     serialize_xlsx_projection,
     verified_xlsx_bytes,
@@ -405,7 +407,7 @@ def restore_text(
     else:
         keys_profile = signing_profile(signing_profile_dir, route_path.parent)
         route_data = read_signed_route(keys_profile, route_path)
-        xlsx_route = route_data["format_version"] == SIGNED_XLSX_ROUTE_VERSION
+        xlsx_route = route_data["format_version"] in XLSX_ROUTE_VERSIONS
         if xlsx_route != local_xlsx:
             raise InputError("Use XLSX restore with the matching signed XLSX route.")
         if local_xlsx:
@@ -414,7 +416,14 @@ def restore_text(
                 digest = xlsx_projection_sha256(xlsx_cells)
             except XlsxError as exc:
                 raise RestoreError(str(exc)) from None
-            if response_had_bom or digest != route_data["xlsx_projection_sha256"]:
+            multi_route = (
+                route_data["format_version"] == SIGNED_XLSX_SHEETS_ROUTE_VERSION
+            )
+            if (
+                response_had_bom
+                or multi_route != is_multi_sheet_projection(xlsx_cells)
+                or digest != route_data["xlsx_projection_sha256"]
+            ):
                 raise RestoreStrictError("XLSX response changed the signed cells.")
         docx_route = route_data["format_version"] in DOCX_ROUTE_VERSIONS
         if docx_route != local_docx or (local_docx and response_format is not None):
@@ -492,7 +501,7 @@ def restore_text(
     # Перебираем все ключи до первого успешного (ADR-23).
     signed_route = (
         route_version in (
-            SIGNED_ROUTE_VERSION, *DOCX_ROUTE_VERSIONS, SIGNED_XLSX_ROUTE_VERSION,
+            SIGNED_ROUTE_VERSION, *DOCX_ROUTE_VERSIONS, *XLSX_ROUTE_VERSIONS,
         )
         or document_format is not None
     )

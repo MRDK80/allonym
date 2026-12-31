@@ -196,6 +196,8 @@ def test_second_sheet_refusal(
     tmp_path: Path,
     visibility: str,
 ) -> None:
+    # The visible example uses a custom name. The hidden one has a valid name.
+    name = "Contacts" if visibility == "visible" else "Sheet2"
     parts = _xlsx()
     parts["xl/worksheets/sheet2.xml"] = write_xlsx_xml([("A1", "second@example.test")])[
         "xl/worksheets/sheet1.xml"
@@ -203,7 +205,7 @@ def test_second_sheet_refusal(
     additions = {
         "xl/workbook.xml": (
             "</sheets>",
-            f'<sheet name="Contacts" sheetId="2" state="{visibility}" r:id="rId2"/>',
+            f'<sheet name="{name}" sheetId="2" state="{visibility}" r:id="rId2"/>',
         ),
         "xl/_rels/workbook.xml.rels": (
             "</Relationships>",

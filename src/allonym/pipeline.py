@@ -42,6 +42,7 @@ from allonym.artifact_signing import (
     SIGNED_DOCX_TABLE_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     SIGNED_XLSX_ROUTE_VERSION,
+    SIGNED_XLSX_SHEETS_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
     TABLE_ROUTE_DIGEST_FIELDS,
     sign_route,
@@ -101,6 +102,7 @@ from allonym.validator import validate
 from allonym.xlsx_document import (
     XLSX_ARTIFACT_NAME,
     XlsxError,
+    is_multi_sheet_projection,
     parse_xlsx_projection,
     serialize_xlsx_projection,
     verified_xlsx_bytes,
@@ -416,8 +418,11 @@ def prepare_pipeline(
             ]
         route_data["document_format"] = "docx"
         route_data["docx_text_sha256"] = docx_text_sha256(content.text)
-    if xlsx_payload is not None:
-        route_data["format_version"] = SIGNED_XLSX_ROUTE_VERSION
+    if xlsx_payload is not None and xlsx_cells is not None:
+        route_data["format_version"] = (
+            SIGNED_XLSX_SHEETS_ROUTE_VERSION if is_multi_sheet_projection(xlsx_cells)
+            else SIGNED_XLSX_ROUTE_VERSION
+        )
         route_data["document_format"] = "xlsx"
         route_data["xlsx_projection_sha256"] = hashlib.sha256(
             content.text.encode("utf-8")
@@ -516,6 +521,9 @@ def _protected_xlsx(
         (address, value)
         for (address, _), value in zip(cells, protected_values, strict=True)
     ])
+    if is_multi_sheet_projection(cells):
+        # The original values can require more bytes than their protected forms.
+        verified_xlsx_bytes(serialize_xlsx_projection(cells))
     workbook = verified_xlsx_bytes(projection)
     protected.text = projection
     return protected, workbook

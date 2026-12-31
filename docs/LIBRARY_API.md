@@ -127,16 +127,19 @@ commands. A local plain-text response file can be selected explicitly on restore
 ## Minimal local XLSX
 
 Call `PrivacyGateway.prepare_xlsx(path, output_path=protected_path)` for the
-[ADR-599 profile](ADR-599-local-xlsx.md). It accepts a single visible
-`Sheet1` with plain text cells and writes a new protected XLSX. Review the
-entire `PreparedPayload.text` projection before handing it to a provider. The
-projection is JSON containing cell coordinates and protected strings. The
-workbook and the restore context stay local.
+[ADR-599](ADR-599-local-xlsx.md) and [ADR-723](ADR-723-local-xlsx-sheets.md)
+profiles. They accept one to eight visible text sheets with canonical names
+`Sheet1` through `Sheet8` in order. Prepare writes a new protected XLSX. Review
+the entire `PreparedPayload.text` projection before handing it to a provider.
+A single sheet uses JSON records `[address, text]` and signed route 2.6. A
+multi-sheet workbook uses records `[sheet, address, text]` with one-based
+integer sheet numbers and signed route 2.8. The workbook and the restore
+context stay local.
 
 Call `restore_xlsx(response, context=prepared.context, output_path=restored_path)`
 with a local minimal workbook (`Path`) or its protected JSON projection
-(`str`). The signed route refuses edited coordinates or values before reading
-the manifest. The returned `RestoredPayload.text` is the restored JSON
+(`str`). The signed route refuses edited sheet order, coordinates or values before
+reading the manifest. The returned `RestoredPayload.text` is the restored JSON
 projection and contains sensitive values. Keep it and the restored workbook
 local. Both methods require a local `.xlsx` destination and refuse to replace
 an existing file. Use trusted local filesystems for the input, outputs and

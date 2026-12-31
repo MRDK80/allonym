@@ -46,7 +46,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from allonym.artifact_signing import (
-    SIGNED_DOCX_ROUTE_VERSION,
+    DOCX_ROUTE_VERSIONS,
+    SIGNED_DOCX_TABLE_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     SIGNED_XLSX_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
@@ -63,6 +64,7 @@ from allonym.docx_document import (
     docx_text_sha256,
     verified_docx_bytes,
 )
+from allonym.docx_xml import DocxLayout, DocxXmlError, read_docx_layout
 from allonym.financial import FINANCIAL_TYPES
 from allonym.input_parser import _DEFAULT_MAX_BYTES as _PLAIN_TEXT_BYTE_LIMIT
 from allonym.json_document import (
@@ -358,6 +360,7 @@ def restore_text(
     response_had_bom: bool = False,
     response_format: StructuredFormat | None = None,
     local_docx: bool = False,
+    response_layout: DocxLayout | None = None,
     local_xlsx: bool = False,
 ) -> RestoreResult:
     """Восстановить исходный текст, подставив значения токенов.
@@ -369,6 +372,9 @@ def restore_text(
     result = RestoreResult(strict=strict)
 
     table: JsonValue = None
+    docx_layout: DocxLayout = ()
+    if response_layout is not None and not local_docx:
+        raise InputError("DOCX layout requires DOCX restoration.")
     xlsx_cells = None
     if local_xlsx and (local_docx or legacy_unsigned or response_format is not None):
         raise InputError("XLSX restore requires a signed XLSX route.")
@@ -380,6 +386,8 @@ def restore_text(
             if not isinstance(route_data, dict) or route_data.get(
                 "format_version"
             ) not in ("1.0", "1.1", LOC_ROUTE_FORMAT_VERSION):
+                raise ValueError
+            if "docx_layout" in route_data:
                 raise ValueError
             manifest_path = _resolve_manifest_path(
                 route_data, route_path, manifest_path_override
@@ -408,7 +416,7 @@ def restore_text(
                 raise RestoreError(str(exc)) from None
             if response_had_bom or digest != route_data["xlsx_projection_sha256"]:
                 raise RestoreStrictError("XLSX response changed the signed cells.")
-        docx_route = route_data["format_version"] == SIGNED_DOCX_ROUTE_VERSION
+        docx_route = route_data["format_version"] in DOCX_ROUTE_VERSIONS
         if docx_route != local_docx or (local_docx and response_format is not None):
             raise InputError("Use DOCX restore with the matching signed DOCX route.")
         if local_docx:
@@ -418,6 +426,16 @@ def restore_text(
                 raise RestoreError(str(exc)) from None
             if response_had_bom or digest != route_data["docx_text_sha256"]:
                 raise RestoreStrictError("DOCX response changed the signed paragraphs.")
+            if route_data["format_version"] == SIGNED_DOCX_TABLE_ROUTE_VERSION:
+                try:
+                    docx_layout = read_docx_layout(
+                        route_data["docx_layout"], llm_response.count("\n") + 1,
+                    )
+                except DocxXmlError:
+                    raise ArtifactIntegrityError("Invalid DOCX layout.") from None
+            # None is reserved for plain text. A paragraph-only DOCX supplies ().
+            if response_layout is not None and response_layout != docx_layout:
+                raise RestoreStrictError("DOCX response changed the signed layout.")
         signed_format = STRUCTURED_ROUTE_FORMATS.get(route_data["format_version"])
         if signed_format is not None and signed_format in TABLE_ROUTE_DIGEST_FIELDS:
             if response_format not in (None, signed_format):
@@ -474,7 +492,7 @@ def restore_text(
     # Перебираем все ключи до первого успешного (ADR-23).
     signed_route = (
         route_version in (
-            SIGNED_ROUTE_VERSION, SIGNED_DOCX_ROUTE_VERSION, SIGNED_XLSX_ROUTE_VERSION,
+            SIGNED_ROUTE_VERSION, *DOCX_ROUTE_VERSIONS, SIGNED_XLSX_ROUTE_VERSION,
         )
         or document_format is not None
     )
@@ -570,7 +588,7 @@ def restore_text(
             llm_response, known, value_map, label="DOCX", limit=MAX_DOCX_TEXT_BYTES,
         )
         try:
-            result.docx_bytes = verified_docx_bytes(restored)
+            result.docx_bytes = verified_docx_bytes(restored, docx_layout)
         except DocxError as exc:
             raise RestoreError(str(exc)) from None
         result.restored_text = restored

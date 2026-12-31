@@ -71,15 +71,25 @@ def _xlsx() -> dict[str, bytes]:
     )
 
 
-def test_letter_split_across_runs(gateway: PrivacyGateway, tmp_path: Path) -> None:
+@pytest.mark.parametrize("with_table", [False, True], ids=["letter", "price-table"])
+def test_letter_split_across_runs(
+    gateway: PrivacyGateway, tmp_path: Path, with_table: bool,
+) -> None:
+    # ADR-722 moves the original #721 one-cell price table into the accepted set.
+    table = (
+        "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>42</w:t></w:r>"
+        "</w:p></w:tc></w:tr></w:tbl>"
+    )
+    suffix = "\n42" if with_table else ""
     source = tmp_path / "letter.docx"
-    source.write_bytes(_package(_docx()))
-    expected = "Заявка\n\nTo: case@example.test"
+    source.write_bytes(_package(_docx(table if with_table else "")))
+    expected = "Заявка\n\nTo: case@example.test" + suffix
     assert read_docx_text(source) == expected
     local = tmp_path / "protected.docx"
     prepared = gateway.prepare_docx(source, output_path=local)
     try:
-        assert prepared.text == read_docx_text(local) == "Заявка\n\nTo: [EMAIL_1]"
+        expected_safe = "Заявка\n\nTo: [EMAIL_1]" + suffix
+        assert prepared.text == read_docx_text(local) == expected_safe
         out = tmp_path / "restored.docx"
         result = gateway.restore_docx(local, context=prepared.context, output_path=out)
         assert result.text == read_docx_text(out) == expected
@@ -119,11 +129,6 @@ def _assert_blocked(error: DetectionError, source: Path, original: bytes) -> Non
     ("feature", "xml"),
     [
         (
-            "price-table",
-            "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>42</w:t></w:r>"
-            "</w:p></w:tc></w:tr></w:tbl>",
-        ),
-        (
             "hidden",
             "<w:p><w:r><w:rPr><w:vanish/></w:rPr>"
             "<w:t>hidden@example.test</w:t></w:r></w:p>",
@@ -135,7 +140,7 @@ def _assert_blocked(error: DetectionError, source: Path, original: bytes) -> Non
         ),
         ("unreferenced-footer", ""),
     ],
-    ids=["price-table", "hidden", "revision", "unreferenced-footer"],
+    ids=["hidden", "revision", "unreferenced-footer"],
 )
 def test_letter_refusal(
     gateway: PrivacyGateway,

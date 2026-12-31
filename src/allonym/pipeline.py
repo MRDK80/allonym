@@ -39,6 +39,7 @@ from typing import Any
 
 from allonym.artifact_signing import (
     SIGNED_DOCX_ROUTE_VERSION,
+    SIGNED_DOCX_TABLE_ROUTE_VERSION,
     SIGNED_ROUTE_VERSION,
     SIGNED_XLSX_ROUTE_VERSION,
     STRUCTURED_ROUTE_FORMATS,
@@ -66,6 +67,7 @@ from allonym.docx_document import (
     docx_text_sha256,
     verified_docx_bytes,
 )
+from allonym.docx_xml import DocxLayout
 from allonym.financial import FINANCIAL_TYPES
 from allonym.financial_validation import FinancialValidation
 from allonym.json_document import DocumentError, JsonValue
@@ -210,6 +212,7 @@ def prepare_pipeline(
     document_format: DocumentFormat = "text",
     checked_yaml: CheckedYamlSource | None = None,
     local_docx: bool = False,
+    docx_layout: DocxLayout = (),
     local_xlsx: bool = False,
     local_pdf: bool = False,
     local_pdf_scan: bool = False,
@@ -242,6 +245,8 @@ def prepare_pipeline(
     """
     parsed: JsonValue = None
     reviewed_pdf = local_pdf or local_pdf_scan
+    if docx_layout and not local_docx:
+        raise InputError("DOCX layout requires DOCX preparation.")
     local_document = local_docx or local_xlsx or reviewed_pdf
     if reviewed_pdf:
         if local_docx or local_xlsx or document_format != "text":
@@ -353,7 +358,7 @@ def prepare_pipeline(
     docx_payload = None
     if local_docx:
         try:
-            docx_payload = _protected_docx(text, content)
+            docx_payload = _protected_docx(text, content, docx_layout)
         except DocxError as exc:
             return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
 
@@ -404,6 +409,11 @@ def prepare_pipeline(
             ).hexdigest()
     if docx_payload is not None:
         route_data["format_version"] = SIGNED_DOCX_ROUTE_VERSION
+        if docx_layout:
+            route_data["format_version"] = SIGNED_DOCX_TABLE_ROUTE_VERSION
+            route_data["docx_layout"] = [
+                "p" if block is None else block for block in docx_layout
+            ]
         route_data["document_format"] = "docx"
         route_data["docx_text_sha256"] = docx_text_sha256(content.text)
     if xlsx_payload is not None:
@@ -535,9 +545,15 @@ def _verify_line_substitutions(
 
 
 
-def _protected_docx(source: str, content: ProtectedContent) -> bytes:
+def _protected_docx(
+    source: str, content: ProtectedContent, layout: DocxLayout,
+) -> bytes:
     _verify_line_substitutions(source, content, "DOCX", "paragraph", DocxError)
-    return verified_docx_bytes(content.text)
+    if layout:
+        # A canonical grid and escaped values can exceed the package budget
+        # even when both the input and the shorter protected file fit.
+        verified_docx_bytes(source, layout)
+    return verified_docx_bytes(content.text, layout)
 
 
 def _replace_private_spans(

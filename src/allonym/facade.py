@@ -325,9 +325,9 @@ class PrivacyGateway:
         review: Callable[[PdfReview], bool],
         correlation_id: str | None = None,
     ) -> PreparedPayload:
-        """Review a local digital PDF page, then prepare protected text.
+        """Review every page of a local digital PDF, then prepare protected text.
 
-        The trusted reviewer compares the complete rendered page and transcript.
+        The trusted reviewer compares each complete rendered page and transcript.
         Review the protected result again before external handoff.
         """
         from allonym.pdf_review import PdfInputError, review_pdf

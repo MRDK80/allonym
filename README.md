@@ -67,7 +67,8 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
   protected text projection before sending it to a model.
 - PNG/JPEG and supported single-page PDF scans. The optional `ocr` extra
   adds Python dependencies for local OCR with a separately installed Tesseract.
-- Supported digital PDFs via the `pdf` extra.
+- Supported digital PDFs up to eight pages via the `pdf` extra, with manual
+  review of each page.
 
 Review the extracted text locally for images and PDFs. Only protected text
 can be handed off.

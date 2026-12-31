@@ -1,4 +1,4 @@
-"""Strict, byte-canonical digital text PDF input profile from ADR-598."""
+"""Strict, byte-canonical digital text PDF input profile from ADR-598 and ADR-724."""
 
 from __future__ import annotations
 
@@ -6,7 +6,11 @@ import hashlib
 import re
 
 MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 8
 PDF_PAGE_SIZE = (612, 792)
+PDF_RENDER_SCALE = 2
+PDF_PREVIEW_SIZE = (612 * PDF_RENDER_SCALE, 792 * PDF_RENDER_SCALE)
+PDF_PAGE_SEPARATOR = "\n\n"
 
 _MAX_CONTENT_BYTES = 16 * 1024
 _MAX_LINES = 40
@@ -20,7 +24,7 @@ _HEADER = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"
 _END_STREAM = b"\nendstream"
 _TEXT_START = b"BT\n/F1 12 Tf\n"
 _TEXT_END = b"ET\n"
-_CONTENT_HEADER = re.compile(rb"4 0 obj\n<< /Length ([1-9][0-9]{0,4}) >>\nstream\n")
+_CONTENT_HEADER = re.compile(rb"<< /Length ([1-9][0-9]{0,4}) >>\nstream\n")
 _ENCODED_LINE = re.compile(rb"(?:[0-9A-F]{4}){1,72}")
 
 # These are the glyph IDs in the exact pinned subset, not values from the
@@ -81,22 +85,45 @@ _FONT_OBJECTS = (
 _FONT_FIELDS = f" /Length1 {_FONT_BYTES}".encode("ascii")
 _FONT_HEADER = f"9 0 obj\n<< /Length {_FONT_BYTES}".encode("ascii")
 _FONT_HEADER += _FONT_FIELDS + b" >>\nstream\n"
-_PREFIX = _HEADER + b"".join(
-    _object(number, value) for number, value in enumerate(_PAGE_OBJECTS, start=1)
-)
-_FONT_PREFIX = b"\nendobj\n" + b"".join(
+_FONT_PREFIX = b"".join(
     _object(number, value) for number, value in enumerate(_FONT_OBJECTS, start=5)
 ) + _FONT_HEADER
+_CONTENT_END = _END_STREAM + b"\nendobj\n"
+
+
+def _page_tree(count: int) -> bytes:
+    numbers = (3, *range(10, 10 + 2 * (count - 1), 2))
+    kids = " ".join(f"{number} 0 R" for number in numbers)
+    return f"<< /Type /Pages /Kids [{kids}] /Count {count} >>".encode("ascii")
+
+
+def _extra_page(content_number: int) -> bytes:
+    return _PAGE_OBJECTS[2].replace(
+        b"/Contents 4 ", f"/Contents {content_number} ".encode("ascii"),
+    )
+
+
+_PAGE_PREFIXES = tuple(
+    _HEADER
+    + _object(1, _PAGE_OBJECTS[0])
+    + _object(2, _page_tree(count))
+    + _object(3, _PAGE_OBJECTS[2])
+    for count in range(1, MAX_PDF_PAGES + 1)
+)
 
 
 def _page_bytes(content: bytes, font: bytes) -> bytes:
-    """Emit the canonical envelope for a checked stream and font snapshot."""
-    objects = (
-        *_PAGE_OBJECTS,
-        _stream(content),
-        *_FONT_OBJECTS,
-        _stream(font, fields=_FONT_FIELDS),
-    )
+    """Emit the original single-page envelope."""
+    return _document_bytes((content,), font)
+
+
+def _document_bytes(contents: tuple[bytes, ...], font: bytes) -> bytes:
+    objects = [
+        _PAGE_OBJECTS[0], _page_tree(len(contents)), _PAGE_OBJECTS[2],
+        _stream(contents[0]), *_FONT_OBJECTS, _stream(font, fields=_FONT_FIELDS),
+    ]
+    for content in contents[1:]:
+        objects.extend((_extra_page(len(objects) + 2), _stream(content)))
     document = bytearray(_HEADER)
     offsets = []
     for number, value in enumerate(objects, start=1):
@@ -154,26 +181,55 @@ def _decode_lines(content: bytes) -> str:
     return "\n".join(lines)
 
 
-def validate_digital_pdf(data: bytes) -> str:
-    """Validate every byte of one canonical PDF and return its exact transcript."""
-    if len(data) > MAX_PDF_BYTES or not data.startswith(_PREFIX):
-        raise PdfProfileError("PDF header or page structure is outside the profile.")
-    matched = _CONTENT_HEADER.match(data, len(_PREFIX))
-    if matched is None:
+def _read_content(data: bytes, offset: int, number: int) -> tuple[bytes, int]:
+    label = f"{number} 0 obj\n".encode("ascii")
+    if not data.startswith(label, offset):
         raise PdfProfileError("PDF content stream is outside the profile.")
-    length = int(matched[1])
+    found = _CONTENT_HEADER.match(data, offset + len(label))
+    if found is None:
+        raise PdfProfileError("PDF content stream is outside the profile.")
+    length = int(found[1])
     if length > _MAX_CONTENT_BYTES:
         raise PdfProfileError("PDF content stream exceeds the profile limit.")
-    end = matched.end() + length
-    if not data.startswith(_END_STREAM + _FONT_PREFIX, end):
+    end = found.end() + length
+    if not data.startswith(_CONTENT_END, end):
+        raise PdfProfileError("PDF content stream has an invalid boundary.")
+    return data[found.end():end], end + len(_CONTENT_END)
+
+
+def validate_digital_pdf(data: bytes) -> str:
+    """Validate the full canonical PDF and return the verified pages in order."""
+    matched = next(
+        (
+            (count, len(prefix)) for count, prefix in enumerate(_PAGE_PREFIXES, 1)
+            if data.startswith(prefix)
+        ),
+        None,
+    )
+    if len(data) > MAX_PDF_BYTES or matched is None:
+        raise PdfProfileError("PDF header or page structure is outside the profile.")
+    count, offset = matched
+    first, offset = _read_content(data, offset, 4)
+    if not data.startswith(_FONT_PREFIX, offset):
         raise PdfProfileError("PDF resource structure is outside the profile.")
-    font_start = end + len(_END_STREAM) + len(_FONT_PREFIX)
-    font = data[font_start:font_start + _FONT_BYTES]
+    font_start = offset + len(_FONT_PREFIX)
+    font_end = font_start + _FONT_BYTES
+    font = data[font_start:font_end]
     if hashlib.sha256(font).hexdigest() != _FONT_SHA256:
         raise PdfProfileError("PDF font does not match the pinned resource.")
-    content = data[matched.end():end]
-    # Rebuild the entire envelope, including one xref entry for each actual
-    # generation-zero object and one trailer at the expected exact byte offset.
-    if _page_bytes(content, font) != data:
+    if not data.startswith(_CONTENT_END, font_end):
+        raise PdfProfileError("PDF font stream has an invalid boundary.")
+    offset = font_end + len(_CONTENT_END)
+    contents = [first]
+    for number in range(10, 10 + (count - 1) * 2, 2):
+        label = _object(number, _extra_page(number + 1))
+        if not data.startswith(label, offset):
+            raise PdfProfileError("PDF page does not match the ordered profile.")
+        content, offset = _read_content(data, offset + len(label), number + 1)
+        contents.append(content)
+
+    # Rebuild all object offsets and the trailer to reject any extra or missing
+    # bytes, even content unreferenced by the canonical page list.
+    if _document_bytes(tuple(contents), font) != data:
         raise PdfProfileError("PDF object coverage or cross-reference is invalid.")
-    return _decode_lines(content)
+    return PDF_PAGE_SEPARATOR.join(_decode_lines(content) for content in contents)

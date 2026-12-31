@@ -156,21 +156,24 @@ application may add XLSX parts outside the accepted profile when saving.
 ## Local digital PDF input
 
 `PrivacyGateway.prepare_pdf(path, review=...)` accepts one local digital PDF
-matching the narrow [ADR-598 profile](ADR-598-local-pdf-text.md). Install the
-optional `allonym[pdf]` extra for local extraction and rendering. The first
-profile covers one visible RU/EN text column using the fixed font and a single
-PDF revision. Scans and mixed text/image pages are refused. Office exports
-are accepted only when they match this specific profile. A temporary root
-that cannot be verified as local causes `DetectionError` with status `BLOCKED`
-before the source is read. The default result workspace uses the verified root.
-See [ADR-657](ADR-657-local-digital-pdf-temp.md).
+matching the narrow [ADR-724 profile](ADR-724-multipage-digital-pdf.md). Install
+the optional `allonym[pdf]` extra for local extraction and rendering. The
+profile accepts one to eight pages with one visible RU/EN text column per page,
+the fixed font and a single PDF revision. Scans and mixed text/image pages
+are refused. Office exports are accepted only when they match this specific
+profile. A temporary root that cannot be verified as local causes
+`DetectionError` with status `BLOCKED` before the source is read. The default
+result workspace uses the verified root. See [ADR-657](ADR-657-local-digital-pdf-temp.md).
 
-The caller supplies a trusted local callback receiving a `PdfReview` with
-`png` (the complete rendered page) and `transcript` (the verified source text).
+The caller supplies a trusted local callback receiving one `PdfReview` per
+page, in source order. Each review contains `png` (the complete rendered page),
+`transcript` (its verified text), `page_number` (one-based) and `page_count`.
 The callback must compare the complete page and transcript before returning
-literal `True`. The library rejects failed extraction, an unconfirmed review,
-and changed input. Treat the callback input as sensitive and keep it local.
-Never log it or send it to a provider.
+literal `True` for every page. The library refuses the entire document after
+any failed extraction, unconfirmed page or changed input. Treat the callback
+input as sensitive and keep it local. Never log it or send it to a provider.
+
+The confirmed page transcripts are joined with one blank line between pages.
 
 After a successful call, review the complete protected `PreparedPayload.text`
 before handoff. Pass the protected response to `PrivacyGateway.restore` with

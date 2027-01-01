@@ -196,7 +196,8 @@ or destroy affected manifests; rotation alone does not erase old ciphertext.
 `allonym key rotate` creates a new active key and carries the previous key as retired
 (ADR-22/ADR-23). Restore can read the previous generation without manual
 re-encryption. Only one retired key is supported. After two rotations, the oldest
-manifests cannot be read through the normal API (`DecryptionError`).
+manifests cannot be restored. The public Library API raises `IntegrityError`
+without returning plaintext.
 
 Rotation is not a keyring transaction (ADR-46/#66). Ordered operations are carry
 old active to history, write new active, read-back verification, prune history to

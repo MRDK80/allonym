@@ -297,7 +297,9 @@ is cleaned. See the [supported fields and limits](../docs/detection.md#financial
 Use synthetic files matching the [format matrix](../docs/INSTALLATION.md#document-formats)
 and a package with the expanded profiles verified in
 [#726](https://github.com/MRDK80/allonym/issues/726). Use an existing local
-`signing-profile` and configured keyring. Choose new output paths.
+`signing-profile` and configured keyring. Copy the repository's synthetic
+[`entities.yaml`](../config.example/entities.yaml) to the working directory.
+Choose new output paths.
 
 ### Office round trips
 
@@ -306,9 +308,9 @@ visible text sheets named `Sheet1` and `Sheet2`. Include a synthetic email
 and an empty cell. The protected Office files serve as local stand-ins for the reply.
 
 ```bash
-allonym prepare-docx sample.docx --signing-profile signing-profile --out docx-output
+allonym prepare-docx sample.docx --config entities.yaml --signing-profile signing-profile --out docx-output
 allonym restore-docx docx-output/protected.docx --route docx-output/route.json --signing-profile signing-profile --out restored.docx
-allonym prepare-xlsx sample.xlsx --signing-profile signing-profile --out xlsx-output
+allonym prepare-xlsx sample.xlsx --config entities.yaml --signing-profile signing-profile --out xlsx-output
 allonym restore-xlsx xlsx-output/protected.xlsx --route xlsx-output/route.json --signing-profile signing-profile --out restored.xlsx
 ```
 
@@ -326,9 +328,9 @@ with the [local Tesseract settings](../docs/image-ocr.md#local-setup) and
 run the following in a local Tk session.
 
 ```bash
-allonym prepare-image sample.png --ocr-config ocr.json --signing-profile signing-profile --out image-output
-allonym prepare-pdf digital.pdf --signing-profile signing-profile --out digital-output
-allonym prepare-pdf-scan scan.pdf --ocr-config ocr.json --signing-profile signing-profile --out scan-output
+allonym prepare-image sample.png --config entities.yaml --ocr-config ocr.json --signing-profile signing-profile --out image-output
+allonym prepare-pdf digital.pdf --config entities.yaml --signing-profile signing-profile --out digital-output
+allonym prepare-pdf-scan scan.pdf --config entities.yaml --ocr-config ocr.json --signing-profile signing-profile --out scan-output
 allonym restore scan-output/prompt.txt --route scan-output/route.json --signing-profile signing-profile --out restored-scan.txt
 ```
 

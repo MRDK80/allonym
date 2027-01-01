@@ -69,7 +69,7 @@ This section describes the source profiles verified in
 - Text, JSON and YAML, plus strict CSV and TSV round trips for supported tables.
 - Minimal DOCX with paragraphs and simple rectangular tables, and XLSX with up
   to eight visible text sheets. Protected Office files stay local.
-- PNG/JPEG and PDF scans with one full-page JPEG per page. The `ocr` extra
+- PNG/JPEG and PDF scans with one full-page JPEG per page. The optional `ocr` extra
   adds Python dependencies for separately installed local Tesseract.
 - Digital PDFs matching the fixed text profile, up to eight pages, via the
   `pdf` extra.

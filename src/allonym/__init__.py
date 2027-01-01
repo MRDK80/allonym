@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from allonym.image_intake import ImageFormat
     from allonym.image_ocr import ImageOCRConfig, ImageReview
     from allonym.pdf_review import PdfReview
+    from allonym.pdf_scan_ocr import PdfScanReview
 
 
 _FACADE_EXPORTS = frozenset({
@@ -46,6 +47,7 @@ _REVIEW_EXPORTS = {
     "ImageOCRConfig": "allonym.image_ocr",
     "ImageReview": "allonym.image_ocr",
     "PdfReview": "allonym.pdf_review",
+    "PdfScanReview": "allonym.pdf_scan_ocr",
 }
 
 
@@ -74,6 +76,7 @@ __all__ = [
     "IntegrityError",
     "KeyStoreError",
     "PdfReview",
+    "PdfScanReview",
     "PreparedPayload",
     "PrivacyGateway",
     "PrivacyGatewayError",

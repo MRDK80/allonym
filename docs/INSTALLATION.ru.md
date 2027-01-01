@@ -405,7 +405,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
   меняя системные пакеты. Причина missing-dependency FAILURE выясняется по
   состоянию выбранного окружения; не отключайте TLS или security controls.
 - Для [локального OCR изображений](image-ocr.md) и
-  [поддерживаемых PDF-сканов](ADR-620-local-pdf-scan-ocr.md) задайте
+  [поддерживаемых PDF-сканов](ADR-737-page-by-page-pdf-scan-ocr.md) задайте
   `Source` как `allonym[ocr]==0.8.1`, для
   [локальной обработки цифровых PDF](LIBRARY_API.md#local-digital-pdf-input) — как
   `allonym[pdf]==0.8.1`. Условия установки и инструменты разработки описаны

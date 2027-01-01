@@ -65,7 +65,7 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
 - Text, JSON and YAML, plus strict CSV and TSV round trips for supported tables.
 - DOCX and XLSX in narrow profiles. Protected files stay local. Review the
   protected text projection before sending it to a model.
-- PNG/JPEG and supported single-page PDF scans. The optional `ocr` extra
+- PNG/JPEG and supported PDF scans, with local review of each page. The optional `ocr` extra
   adds Python dependencies for local OCR with a separately installed Tesseract.
 - Supported digital PDFs up to eight pages via the `pdf` extra, with manual
   review of each page.
@@ -75,7 +75,7 @@ can be handed off.
 
 See [Library API and format limits](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
 [local image OCR setup](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
-[PDF scan profile](https://github.com/MRDK80/allonym/blob/main/docs/ADR-620-local-pdf-scan-ocr.md)
+[PDF scan profile](https://github.com/MRDK80/allonym/blob/main/docs/ADR-737-page-by-page-pdf-scan-ocr.md)
 and [local NER setup](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Requirements

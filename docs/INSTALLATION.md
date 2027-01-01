@@ -395,7 +395,7 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
   than changing system packages. Investigate missing-dependency FAILURE in the
   selected environment; do not disable TLS or security controls.
 - Set `Source` to `allonym[ocr]==0.8.1` for [local OCR of images](image-ocr.md)
-  and [supported PDF scans](ADR-620-local-pdf-scan-ocr.md), or to
+  and [supported PDF scans](ADR-737-page-by-page-pdf-scan-ocr.md), or to
   `allonym[pdf]==0.8.1` for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
   See the [dependency contract](DEPENDENCIES.md) for prerequisites and development tools.
 

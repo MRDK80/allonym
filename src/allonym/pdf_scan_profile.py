@@ -12,7 +12,15 @@ from allonym.pdf_profile import _HEADER, MAX_PDF_BYTES, _object, _stream
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from typing import BinaryIO
+    from typing import Protocol
+
+    class _ScanSnapshot(Protocol):
+        """File operations shared by POSIX and Windows temporary snapshots."""
+
+        def read(self, size: int, /) -> bytes: ...
+        def seek(self, offset: int, whence: int = 0, /) -> int: ...
+        def tell(self) -> int: ...
+        def write(self, data: memoryview, /) -> int: ...
 
 MAX_SCAN_SNAPSHOT_BYTES = 64 * 1024 * 1024
 _CATALOG = _object(1, b"<< /Type /Catalog /Pages 2 0 R >>")
@@ -140,7 +148,7 @@ class ScanPage:
     height: int
     mode: ScanMode
 
-    def as_single_page(self, source: BinaryIO) -> bytes:
+    def as_single_page(self, source: _ScanSnapshot) -> bytes:
         """Use the existing independently validated one-page decoder."""
         prefix, offsets = _scan_prefix(self.width, self.height)
         header = _jpeg_header(self.jpeg_size, self.mode)
@@ -159,19 +167,19 @@ def _jpeg_header(size: int, mode: ScanMode) -> bytes:
     ).encode()
 
 
-def _expect(source: BinaryIO, expected: bytes) -> None:
+def _expect(source: _ScanSnapshot, expected: bytes) -> None:
     if source.read(len(expected)) != expected:
         raise PdfScanProfileError(_INVALID_SCAN)
 
 
-def _check_xref(source: BinaryIO, entries: int, number: int, offset: int) -> None:
+def _check_xref(source: _ScanSnapshot, entries: int, number: int, offset: int) -> None:
     position = source.tell()
     source.seek(entries + (number - 1) * _XREF_ENTRY_BYTES)
     _expect(source, f"{offset:010d} 00000 n \n".encode())
     source.seek(position)
 
 
-def read_scan_layout(source: BinaryIO) -> ScanLayout:
+def read_scan_layout(source: _ScanSnapshot) -> ScanLayout:
     """Read the fixed trailer and stream the flat page list without storing it."""
     size = source.seek(0, 2)
     if not 0 < size <= MAX_SCAN_SNAPSHOT_BYTES:
@@ -203,7 +211,7 @@ def read_scan_layout(source: BinaryIO) -> ScanLayout:
     return ScanLayout(pages, source.tell(), xref, entries)
 
 
-def iter_scan_pages(source: BinaryIO, layout: ScanLayout) -> Iterator[ScanPage]:
+def iter_scan_pages(source: _ScanSnapshot, layout: ScanLayout) -> Iterator[ScanPage]:
     """Check page triples in physical order without retaining a page index."""
     offset = layout.first_page
     for index in range(layout.page_count):

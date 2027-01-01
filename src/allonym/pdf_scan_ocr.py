@@ -32,7 +32,7 @@ from allonym.pdf_scan_profile import (
 )
 
 if TYPE_CHECKING:
-    from typing import BinaryIO
+    from allonym.pdf_scan_profile import _ScanSnapshot
 
 _MAX_SCAN_TRANSCRIPT = 128 * 1024
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -72,7 +72,7 @@ def _is_scan_location(path: Path) -> bool:
     return True
 
 
-def _read_scan(path: Path, snapshot: BinaryIO | None = None) -> bytes:
+def _read_scan(path: Path, snapshot: _ScanSnapshot | None = None) -> bytes:
     if not is_local_scan_path(path) or path.suffix.lower() not in ("", ".pdf"):
         raise PdfScanInputError("Expected a local PDF scan file.")
     digest = hashlib.sha256()

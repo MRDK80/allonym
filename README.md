@@ -62,19 +62,26 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
 
 ## Supported inputs
 
+This section describes the capabilities of this source revision.
+[#726](https://github.com/MRDK80/allonym/issues/726) verified the table,
+Office and PDF profiles and measured local OCR. For the published
+0.8.1 Beta package, use the documentation at [v0.8.1](https://github.com/MRDK80/allonym/tree/v0.8.1).
+
 - Text, JSON and YAML, plus strict CSV and TSV round trips for supported tables.
-- DOCX and XLSX in narrow profiles. Protected files stay local. Review the
-  protected text projection before sending it to a model.
-- PNG/JPEG and supported single-page PDF scans. The optional `ocr` extra
-  adds Python dependencies for local OCR with a separately installed Tesseract.
-- Supported digital PDFs via the `pdf` extra.
+- Minimal DOCX with paragraphs and simple rectangular tables, and XLSX with up
+  to eight visible text sheets. Protected Office files stay local.
+- PNG/JPEG and PDF scans with one full-page JPEG per page. The optional `ocr` extra
+  adds Python dependencies for separately installed local Tesseract.
+- Digital PDFs matching the fixed text profile, up to eight pages, via the
+  `pdf` extra.
 
-Review the extracted text locally for images and PDFs. Only protected text
-can be handed off.
+Compare the complete image or each PDF page with its transcript before you
+confirm. OCR can change or omit text even at high confidence. Review the
+protected result separately before sharing only that text.
 
-See [Library API and format limits](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
-[local image OCR setup](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
-[PDF scan profile](https://github.com/MRDK80/allonym/blob/main/docs/ADR-620-local-pdf-scan-ocr.md)
+See the [format matrix and limits](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.md#document-formats),
+[Library API](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
+[format examples](https://github.com/MRDK80/allonym/blob/main/examples/README.md#document-formats)
 and [local NER setup](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Requirements

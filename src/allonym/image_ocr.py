@@ -27,6 +27,8 @@ from allonym.local_worker import LocalWorkerError, run_local_worker
 _MAX_PNG = 40 * 1024 * 1024
 _MAX_TSV = 4 * 1024 * 1024
 _MAX_TRANSCRIPT = 524_288
+_OCR_WORKSPACE_BYTES = 128 * 1024 * 1024
+_OCR_WORKSPACE_ERROR = "Local OCR workspace exceeds the byte limit."
 _MIN_CONFIDENCE = Decimal(70)
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _TSV_FIELDS = (
@@ -123,12 +125,14 @@ def _image_temp_root() -> Path:
 def _run_worker(
     argv: list[str], data: bytes, *, timeout: float, limit: int, failure: str,
     temp_root: Path | None = None,
+    workspace_limit: int | None = None,
 ) -> bytes:
     try:
         return run_local_worker(
             argv, data, timeout=timeout, limit=limit, failure=failure,
             workspace_prefix="allonym-image-worker-",
             temp_root=temp_root if temp_root is not None else _image_temp_root(),
+            workspace_limit=workspace_limit,
         )
     except LocalWorkerError:
         raise ImageInputError(failure) from None
@@ -169,9 +173,12 @@ def _read_pinned(path: Path, expected: str, limit: int) -> bytes:
 
 def _tesseract(
     png: bytes, config: ImageOCRConfig, temp_root: Path | None = None,
+    *, workspace_limit: int | None = None,
 ) -> bytes:
     temp_root = temp_root if temp_root is not None else _image_temp_root()
     _read_pinned(config.executable, config.executable_sha256, 64 * 1024 * 1024)
+    if workspace_limit is not None and len(png) > workspace_limit:
+        raise ImageInputError(_OCR_WORKSPACE_ERROR)
     try:
         with TemporaryDirectory(prefix="allonym-models-", dir=temp_root) as work:
             for language, digest in (
@@ -180,7 +187,12 @@ def _tesseract(
             ):
                 name = f"{language}.traineddata"
                 data = _read_pinned(config.tessdata / name, digest, 32 * 1024 * 1024)
+                if workspace_limit is not None:
+                    workspace_limit -= len(data)
+                    if len(png) > workspace_limit:
+                        raise ImageInputError(_OCR_WORKSPACE_ERROR)
                 (Path(work) / name).write_bytes(data)
+                del data
             return _run_worker(
                 [
                     str(config.executable),
@@ -204,6 +216,7 @@ def _tesseract(
                 limit=_MAX_TSV,
                 failure="Local OCR failed.",
                 temp_root=temp_root,
+                workspace_limit=workspace_limit,
             )
     except OSError:
         raise ImageInputError("Local OCR workspace is unavailable.") from None

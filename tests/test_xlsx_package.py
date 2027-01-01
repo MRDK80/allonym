@@ -59,7 +59,7 @@ def test_optional_part_does_not_replace_a_required_part() -> None:
     "extra_name",
     [
         "docProps/core.xml",
-        "xl/worksheets/sheet2.xml",
+        "xl/worksheets/sheet9.xml",
         "xl/worksheets/Sheet1.xml",
         "xl/externalLinks/externalLink1.xml",
     ],

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import io
 import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from allonym import DetectionError, GatewayConfig, PrivacyGateway
+from allonym import DetectionError, GatewayConfig, PdfScanReview, PrivacyGateway
 from allonym.image_ocr import ImageOCRConfig, ImageReview
 from allonym.pdf_scan_ocr import PdfScanInputError
 from tests.conftest import run_cli
+from tests.pdf620_fixture import make_scan_document
 
 _SOURCE = "RU: Публичный текст\nEN: contact case@example.test"
 _PROTECTED = "RU: Публичный текст\nEN: contact [EMAIL_1]"
@@ -189,3 +191,101 @@ def test_scan_cli_rejects_nonlocal_config_before_opening(
     assert "requires local paths" in captured.err
     assert _NETWORK not in captured.err
     assert str(source) not in captured.err
+
+
+@pytest.mark.parametrize("entry", ["cli", "api"])
+@pytest.mark.parametrize("cancel", [False, True])
+def test_multipage_scan_signed_round_trip_and_late_cancel(
+    entry: str, cancel: bool, gateway: PrivacyGateway, ocr_json: Path,
+    ocr_config: ImageOCRConfig, tmp_path: Path, signing_profile: Path,
+    fernet_key: bytes, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("PIL")
+    from PIL import Image, ImageDraw
+
+    encoded = io.BytesIO()
+    with Image.new("RGB", (192, 96), "white") as image:
+        ImageDraw.Draw(image).rectangle((2, 2, 120, 12), fill="black")
+        image.save(encoded, format="JPEG")
+    source = tmp_path / "synthetic.pdf"
+    source.write_bytes(make_scan_document([(encoded.getvalue(), 192, 96)] * 9))
+    out = tmp_path / "scan-output"
+    recognized = 0
+    reviewed = []
+
+    def recognize(*_args: object, **_kwargs: object) -> bytes:
+        nonlocal recognized
+        recognized += 1
+        return (
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\t"
+            "left\ttop\twidth\theight\tconf\ttext\n"
+            "5\t1\t1\t1\t1\t1\t2\t2\t12\t9\t99\tПисьмо\n"
+            f"5\t1\t1\t1\t1\t2\t20\t2\t90\t9\t99\tcase{recognized}@example.test\n"
+        ).encode()
+
+    def confirm(review: ImageReview) -> bool:
+        assert isinstance(review, PdfScanReview)
+        assert review.page_number == recognized and review.page_count == 9
+        reviewed.append(review.page_number)
+        return not (cancel and review.page_number == 3)
+
+    monkeypatch.setattr("allonym.pdf_scan_ocr._tesseract", recognize)
+    original = "\n\n".join(f"Письмо case{i}@example.test" for i in range(1, 10))
+    protected = "\n\n".join(f"Письмо [EMAIL_{i}]" for i in range(1, 10))
+    if entry == "cli":
+        monkeypatch.setattr("allonym.cli.get_key", lambda: fernet_key)
+        monkeypatch.setattr(
+            "allonym.image_review_dialog.confirm_pdf_scan_review", confirm,
+        )
+        auth = ("--signing-profile", str(signing_profile))
+        assert run_cli(
+            "prepare-pdf-scan", str(source), "--ocr-config", str(ocr_json),
+            "--out", str(out), *auth,
+        ) == (3 if cancel else 0)
+        if cancel:
+            assert not out.exists()
+        else:
+            prompt = out / "prompt.txt"
+            restored = tmp_path / "restored.txt"
+            assert sorted(prompt.read_bytes().decode().split("\n\n")) == sorted(
+                protected.split("\n\n"),
+            )
+            assert run_cli(
+                "restore", str(prompt), "--route", str(out / "route.json"),
+                "--out", str(restored), *auth,
+            ) == 0
+            assert restored.read_bytes().decode() == original
+    elif cancel:
+        with pytest.raises(DetectionError, match="not confirmed") as error:
+            gateway.prepare_pdf_scan(source, config=ocr_config, review=confirm)
+        assert error.value.status == "BLOCKED"
+        assert not (tmp_path / "work").exists()
+    else:
+        prepared = gateway.prepare_pdf_scan(source, config=ocr_config, review=confirm)
+        try:
+            assert sorted(prepared.text.split("\n\n")) == sorted(
+                protected.split("\n\n"),
+            )
+            restored_payload = gateway.restore(prepared.text, context=prepared.context)
+            assert restored_payload.text == original
+        finally:
+            gateway.discard(prepared.context)
+    assert reviewed == list(range(1, 4 if cancel else 10))
+    assert recognized == len(reviewed)
+
+
+def test_scan_refuses_protected_text_that_exceeds_restore_budget(
+    gateway: PrivacyGateway, ocr_config: ImageOCRConfig, tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original = "a@b.test"
+    monkeypatch.setattr("allonym.pipeline._DEFAULT_MAX_BYTES", len(original))
+    monkeypatch.setattr(
+        "allonym.pdf_scan_ocr.review_pdf_scan", lambda *_args: original,
+    )
+    with pytest.raises(DetectionError) as error:
+        gateway.prepare_pdf_scan(
+            tmp_path / "synthetic.pdf", config=ocr_config, review=lambda _: True,
+        )
+    assert error.value.status == "BLOCKED"
+    assert not list((tmp_path / "work").iterdir())

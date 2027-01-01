@@ -44,13 +44,13 @@ def test_pdf_review_compares_real_pdfium_text_and_renders_full_page(
 
 def test_pdfium_preserves_short_lines_as_distinct_objects() -> None:
     pytest.importorskip("pypdfium2")
-    assert _render_verified(make_digital_pdf(["A", "B", "Я"]), "A\nB\nЯ")
+    assert list(_render_verified(make_digital_pdf(["A", "B", "Я"]), ["A\nB\nЯ"]))
 
 
 def test_pdf_review_refuses_independent_transcript_mismatch() -> None:
     pytest.importorskip("pypdfium2")
     with pytest.raises(ValueError, match="transcript mismatch"):
-        _render_verified(make_digital_pdf(_LINES), "Different transcript")
+        list(_render_verified(make_digital_pdf(_LINES), ["Different transcript"]))
 
 
 def test_review_callback_cannot_replace_the_verified_transcript(tmp_path: Path) -> None:

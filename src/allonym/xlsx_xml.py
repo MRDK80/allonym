@@ -1,9 +1,10 @@
-"""Strict, bounded SpreadsheetML XML and cell projection for ADR-599."""
+"""Strict, bounded SpreadsheetML XML and cell projection for ADR-599 and ADR-723."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from dataclasses import dataclass, field
 from itertools import groupby
 from xml.etree import ElementTree as ET
 from xml.parsers import expat
@@ -11,15 +12,14 @@ from xml.sax.saxutils import escape
 
 from allonym.json_document import DocumentError
 from allonym.tabular_document import check_cell
+from allonym.xlsx_package import MAX_XLSX_SHEETS, XLSX_SHEET_PARTS
 
 _CONTENT_TYPES = "[Content_Types].xml"
 _ROOT_RELS = "_rels/.rels"
 _WORKBOOK = "xl/workbook.xml"
 _WORKBOOK_RELS = "xl/_rels/workbook.xml.rels"
-_WORKSHEET = "xl/worksheets/sheet1.xml"
 _SHARED_STRINGS = "xl/sharedStrings.xml"
 _CONTROL_PARTS = {_CONTENT_TYPES, _ROOT_RELS, _WORKBOOK, _WORKBOOK_RELS}
-_REQUIRED_PARTS = _CONTROL_PARTS | {_WORKSHEET}
 
 _CT_NS = "http://schemas.openxmlformats.org/package/2006/content-types"
 _REL_NS = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -31,13 +31,11 @@ _XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>'
 _XML_WHITESPACE = " \t\r\n"
 _REL_MEDIA = "application/vnd.openxmlformats-package.relationships+xml"
 _SHEET_MEDIA = "application/vnd.openxmlformats-officedocument.spreadsheetml"
-_TYPE_ENTRIES = (
+_BASE_TYPE_ENTRIES = (
     ("Default", (("Extension", "rels"), ("ContentType", _REL_MEDIA))),
     ("Default", (("Extension", "xml"), ("ContentType", "application/xml"))),
     ("Override", (("PartName", f"/{_WORKBOOK}"),
                   ("ContentType", f"{_SHEET_MEDIA}.sheet.main+xml"))),
-    ("Override", (("PartName", f"/{_WORKSHEET}"),
-                  ("ContentType", f"{_SHEET_MEDIA}.worksheet+xml"))),
 )
 _SHARED_TYPE = (
     "Override",
@@ -65,14 +63,17 @@ class XlsxXmlError(ValueError):
     """SpreadsheetML is outside the profile; errors omit workbook data."""
 
 
-def _check_part_sizes(parts: dict[str, bytes]) -> None:
-    if parts.keys() not in (_REQUIRED_PARTS, _REQUIRED_PARTS | {_SHARED_STRINGS}):
+def _sheet_parts(parts: dict[str, bytes]) -> tuple[str, ...]:
+    worksheets = parts.keys() - _CONTROL_PARTS - {_SHARED_STRINGS}
+    ordered = XLSX_SHEET_PARTS[:len(worksheets)]
+    if not ordered or worksheets != set(ordered) or not _CONTROL_PARTS <= parts.keys():
         raise XlsxXmlError("XLSX XML has unexpected parts.")
     if (
         any(len(parts[name]) > _MAX_CONTROL_BYTES for name in _CONTROL_PARTS)
         or sum(map(len, parts.values())) > _MAX_XML_BYTES
     ):
         raise XlsxXmlError("XLSX XML exceeds the byte limit.")
+    return ordered
 
 
 def _xml_name(name: str) -> str:
@@ -157,9 +158,23 @@ def _single(element: ET.Element) -> ET.Element:
     return element[0]
 
 
-def _check_content_types(root: ET.Element, shared: bool) -> None:
+def _type_entries(
+    sheets: tuple[str, ...],
+) -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
+    return (*_BASE_TYPE_ENTRIES, *(
+        ("Override", (("PartName", f"/{path}"),
+                      ("ContentType", f"{_SHEET_MEDIA}.worksheet+xml")))
+        for path in sheets
+    ))
+
+
+def _check_content_types(
+    root: ET.Element, sheets: tuple[str, ...], shared: bool,
+) -> None:
     _shape(root, f"{{{_CT_NS}}}Types")
-    expected = (*_TYPE_ENTRIES, _SHARED_TYPE) if shared else _TYPE_ENTRIES
+    expected = _type_entries(sheets)
+    if shared:
+        expected = (*expected, _SHARED_TYPE)
     remaining = {
         (f"{{{_CT_NS}}}{tag}", tuple(sorted(attrs))) for tag, attrs in expected
     }
@@ -177,16 +192,18 @@ def _check_content_types(root: ET.Element, shared: bool) -> None:
         raise XlsxXmlError("XLSX content types are incomplete.")
 
 
-def _relationships(root: ET.Element, expected: dict[str, str]) -> dict[str, str]:
+def _relationships(
+    root: ET.Element, expected: set[tuple[str, str]],
+) -> dict[tuple[str, str], str]:
     _shape(root, f"{{{_REL_NS}}}Relationships")
-    identifiers: dict[str, str] = {}
+    identifiers: dict[tuple[str, str], str] = {}
     seen_ids: set[str] = set()
     for element in root:
         attrs = dict(element.attrib)
         mode = attrs.pop("TargetMode", "Internal")
         identifier = attrs.pop("Id", "")
         kind = attrs.pop("Type", "")
-        target = attrs.pop("Target", None)
+        relationship = (kind, attrs.pop("Target", ""))
         if (
             element.tag != f"{{{_REL_NS}}}Relationship"
             or len(element)
@@ -196,29 +213,45 @@ def _relationships(root: ET.Element, expected: dict[str, str]) -> dict[str, str]
             or mode != "Internal"
             or not _REL_ID.fullmatch(identifier)
             or identifier in seen_ids
-            or kind not in expected
-            or kind in identifiers
-            or target != expected[kind]
+            or relationship not in expected
+            or relationship in identifiers
         ):
             raise XlsxXmlError("XLSX contains an unsupported relationship.")
-        identifiers[kind] = identifier
+        identifiers[relationship] = identifier
         seen_ids.add(identifier)
-    if identifiers.keys() != expected.keys():
+    if identifiers.keys() != expected:
         raise XlsxXmlError("XLSX relationships are incomplete.")
     return identifiers
 
 
-def _workbook(root: ET.Element, worksheet_id: str) -> None:
+def _workbook(root: ET.Element, worksheet_ids: list[str]) -> None:
     _shape(root, f"{{{_SHEET_NS}}}workbook")
     sheets = _single(root)
     _shape(sheets, f"{{{_SHEET_NS}}}sheets")
-    sheet = _single(sheets)
-    attrs = {"name": "Sheet1", "sheetId": "1", f"{{{_OFFICE_REL}}}id": worksheet_id}
-    if "state" in sheet.attrib:
-        attrs["state"] = "visible"
-    _shape(sheet, f"{{{_SHEET_NS}}}sheet", set(attrs))
-    if len(sheet) or sheet.attrib != attrs:
-        raise XlsxXmlError("XLSX requires one visible Sheet1 worksheet.")
+    if len(sheets) != len(worksheet_ids):
+        raise XlsxXmlError("XLSX sheet inventory does not match the workbook.")
+    for i, (sheet, identifier) in enumerate(zip(sheets, worksheet_ids, strict=True), 1):
+        attrs = {
+            "name": f"Sheet{i}", "sheetId": str(i), f"{{{_OFFICE_REL}}}id": identifier,
+        }
+        if "state" in sheet.attrib:
+            attrs["state"] = "visible"
+        _shape(sheet, f"{{{_SHEET_NS}}}sheet", set(attrs))
+        if len(sheet) or sheet.attrib != attrs:
+            raise XlsxXmlError("XLSX requires visible sheets in canonical order.")
+
+
+def split_xlsx_position(position: str) -> tuple[int, str]:
+    """Return sheet ordinal (zero for the original profile) and A1 address."""
+    title, separator, address = position.partition("!")
+    if not separator:
+        return 0, position
+    if (
+        len(title) != 6 or not title.startswith("Sheet")
+        or not "1" <= title[-1] <= str(MAX_XLSX_SHEETS)
+    ):
+        raise XlsxXmlError("XLSX contains an invalid sheet ordinal.")
+    return int(title[-1]), address
 
 
 def _coordinate(address: str) -> tuple[int, int]:
@@ -255,10 +288,20 @@ def validate_xlsx_cells(cells: list[tuple[str, str]]) -> None:
     """Check coordinate order, text policy and limits of a cell projection."""
     if not 1 <= len(cells) <= _MAX_CELLS:
         raise XlsxXmlError("XLSX has an unsupported cell count.")
+    sheet, _ = split_xlsx_position(cells[0][0])
+    multiple = sheet != 0
+    if multiple and sheet != 1:
+        raise XlsxXmlError("XLSX sheets must start at Sheet1.")
     previous = (0, 0)
     text_bytes = 0
     has_text = False
-    for address, value in cells:
+    for position, value in cells:
+        ordinal, address = split_xlsx_position(position)
+        if ordinal != sheet:
+            if not multiple or ordinal != sheet + 1:
+                raise XlsxXmlError("XLSX sheets must be consecutive and ordered.")
+            sheet = ordinal
+            previous = (0, 0)
         coordinate = _coordinate(address)
         if coordinate <= previous:
             raise XlsxXmlError("XLSX cell addresses must be strictly ordered.")
@@ -267,6 +310,8 @@ def validate_xlsx_cells(cells: list[tuple[str, str]]) -> None:
         if text_bytes > _MAX_TEXT_BYTES:
             raise XlsxXmlError("XLSX text exceeds the byte limit.")
         has_text = has_text or bool(value.strip())
+    if multiple and sheet == 1:
+        raise XlsxXmlError("XLSX requires at least two sheets in this projection.")
     if not has_text:
         raise XlsxXmlError("XLSX has no non-whitespace cell text.")
 
@@ -309,19 +354,24 @@ def _shared_strings(root: ET.Element) -> tuple[list[str], int | None]:
     return values, count
 
 
-def _worksheet(
-    root: ET.Element, shared: list[str], shared_count: int | None
-) -> list[tuple[str, str]]:
+@dataclass
+class _WorkbookCells:
+    shared: list[str]
+    shared_count: int | None
+    lengths: list[int]
+    used: set[int] = field(default_factory=set)
+    references: int = 0
+    text_bytes: int = 0
+    values: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _worksheet(root: ET.Element, cells: _WorkbookCells, prefix: str) -> None:
     _shape(root, f"{{{_SHEET_NS}}}worksheet")
     data = _single(root)
     _shape(data, f"{{{_SHEET_NS}}}sheetData")
-    cells: list[tuple[str, str]] = []
-    lengths = [_text_length(value) for value in shared]
-    used: set[int] = set()
-    references = 0
+    if not len(data):
+        raise XlsxXmlError("XLSX worksheet requires at least one explicit cell.")
     previous_row = 0
-    text_bytes = 0
-    has_text = False
     for row in data:
         _shape(row, f"{{{_SHEET_NS}}}row", {"r"})
         row_number = _uint(row.attrib["r"])
@@ -339,65 +389,78 @@ def _worksheet(
             content = _single(cell)
             kind = cell.attrib["t"]
             if kind == "inlineStr":
-                if shared_count is not None:
+                if cells.shared_count is not None:
                     raise XlsxXmlError("XLSX mixed strings require no counters.")
                 _shape(content, f"{{{_SHEET_NS}}}is")
                 value = _text(_single(content))
-                text_bytes += _text_length(value)
+                cells.text_bytes += _text_length(value)
             elif kind == "s":
                 _shape(content, f"{{{_SHEET_NS}}}v", text_leaf=True)
                 index = _uint(content.text or "")
-                if index >= len(shared):
+                if index >= len(cells.shared):
                     raise XlsxXmlError("XLSX shared string index is out of range.")
-                value = shared[index]
-                text_bytes += lengths[index]
-                used.add(index)
-                references += 1
+                value = cells.shared[index]
+                cells.text_bytes += cells.lengths[index]
+                cells.used.add(index)
+                cells.references += 1
             else:
                 raise XlsxXmlError("XLSX cells must use an approved string type.")
-            if len(cells) >= _MAX_CELLS or text_bytes > _MAX_TEXT_BYTES:
+            if len(cells.values) >= _MAX_CELLS or cells.text_bytes > _MAX_TEXT_BYTES:
                 raise XlsxXmlError("XLSX cell projection exceeds the permitted limits.")
-            cells.append((address, value))
-            has_text = has_text or bool(value.strip())
-    if len(used) != len(shared) or (
-        shared_count is not None and references != shared_count
-    ):
-        raise XlsxXmlError("XLSX shared string usage does not match the table.")
-    if not has_text:
-        raise XlsxXmlError("XLSX has no non-whitespace cell text.")
-    return cells
+            cells.values.append((prefix + address, value))
 
 
 def read_xlsx_xml(parts: dict[str, bytes]) -> list[tuple[str, str]]:
-    """Validate all XML parts and return ordered addresses and decoded strings."""
-    _check_part_sizes(parts)
+    """Validate the entire workbook and return ordered cell identities and strings."""
+    sheets = _sheet_parts(parts)
     shared_exists = _SHARED_STRINGS in parts
     types, budget = _parse_xml(parts[_CONTENT_TYPES], (_CT_NS,), _MAX_ELEMENTS)
-    _check_content_types(types, shared_exists)
+    _check_content_types(types, sheets, shared_exists)
     root_rels, budget = _parse_xml(parts[_ROOT_RELS], (_REL_NS,), budget)
-    _relationships(root_rels, {f"{_OFFICE_REL}/officeDocument": _WORKBOOK})
+    _relationships(root_rels, {(f"{_OFFICE_REL}/officeDocument", _WORKBOOK)})
     workbook_rels, budget = _parse_xml(parts[_WORKBOOK_RELS], (_REL_NS,), budget)
-    worksheet_kind = f"{_OFFICE_REL}/worksheet"
-    targets = {worksheet_kind: "worksheets/sheet1.xml"}
+    sheet_links = [
+        (f"{_OFFICE_REL}/worksheet", path.removeprefix("xl/")) for path in sheets
+    ]
+    targets = set(sheet_links)
     if shared_exists:
-        targets[f"{_OFFICE_REL}/sharedStrings"] = "sharedStrings.xml"
+        targets.add((f"{_OFFICE_REL}/sharedStrings", "sharedStrings.xml"))
     identifiers = _relationships(workbook_rels, targets)
     workbook, budget = _parse_xml(parts[_WORKBOOK], (_SHEET_NS, _OFFICE_REL), budget)
-    _workbook(workbook, identifiers[worksheet_kind])
+    _workbook(workbook, [identifiers[link] for link in sheet_links])
     shared: list[str] = []
     shared_count = None
     if shared_exists:
         strings, budget = _parse_xml(parts[_SHARED_STRINGS], (_SHEET_NS,), budget)
         shared, shared_count = _shared_strings(strings)
-    worksheet, _ = _parse_xml(parts[_WORKSHEET], (_SHEET_NS,), budget)
-    return _worksheet(worksheet, shared, shared_count)
+    lengths = [_text_length(value) for value in shared]
+    cells = _WorkbookCells(shared, shared_count, lengths)
+    for i, path in enumerate(sheets, 1):
+        worksheet, budget = _parse_xml(parts[path], (_SHEET_NS,), budget)
+        _worksheet(worksheet, cells, f"Sheet{i}!" if len(sheets) > 1 else "")
+    if len(cells.used) != len(shared) or (
+        shared_count is not None and cells.references != shared_count
+    ):
+        raise XlsxXmlError("XLSX shared string usage does not match the table.")
+    if not any(value.strip() for _, value in cells.values):
+        raise XlsxXmlError("XLSX has no non-whitespace cell text.")
+    return cells.values
 
 
-def _control_parts() -> dict[str, bytes]:
+def _control_parts(sheets: tuple[str, ...]) -> dict[str, bytes]:
     type_entries = []
-    for tag, attributes in _TYPE_ENTRIES:
+    for tag, attributes in _type_entries(sheets):
         xml_attrs = " ".join(f'{key}="{value}"' for key, value in attributes)
         type_entries.append(f"<{tag} {xml_attrs}/>")
+    relationships = []
+    sheet_entries = []
+    for i, path in enumerate(sheets, 1):
+        target = path.removeprefix("xl/")
+        relationships.append(
+            f'<Relationship Id="rId{i}" Type="{_OFFICE_REL}/worksheet"'
+            f' Target="{target}"/>'
+        )
+        sheet_entries.append(f'<sheet name="Sheet{i}" sheetId="{i}" r:id="rId{i}"/>')
     return {
         _CONTENT_TYPES: (
             f'{_XML_DECLARATION}<Types xmlns="{_CT_NS}">'
@@ -410,26 +473,20 @@ def _control_parts() -> dict[str, bytes]:
         ).encode(),
         _WORKBOOK_RELS: (
             f'{_XML_DECLARATION}<Relationships xmlns="{_REL_NS}">'
-            f'<Relationship Id="rId1" Type="{_OFFICE_REL}/worksheet"'
-            ' Target="worksheets/sheet1.xml"/></Relationships>'
+            f'{"".join(relationships)}</Relationships>'
         ).encode(),
         _WORKBOOK: (
             f'{_XML_DECLARATION}<workbook xmlns="{_SHEET_NS}" xmlns:r="{_OFFICE_REL}">'
-            '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>'
-            '</workbook>'
+            f'<sheets>{"".join(sheet_entries)}</sheets></workbook>'
         ).encode(),
     }
 
 
-def write_xlsx_xml(cells: list[tuple[str, str]]) -> dict[str, bytes]:
-    """Serialize fixed XML parts and inline strings from a validated projection."""
-    validate_xlsx_cells(cells)
-    parts = _control_parts()
+def _write_sheet(cells: list[tuple[str, str]], limit: int) -> bytes:
     worksheet = bytearray(
         f'{_XML_DECLARATION}<worksheet xmlns="{_SHEET_NS}"><sheetData>', "utf-8"
     )
     closing = b"</sheetData></worksheet>"
-    limit = _MAX_XML_BYTES - sum(map(len, parts.values())) - len(closing)
     for row, row_cells in groupby(cells, key=lambda item: _coordinate(item[0])[0]):
         worksheet.extend(f'<row r="{row}">'.encode())
         for address, value in row_cells:
@@ -438,10 +495,26 @@ def write_xlsx_xml(cells: list[tuple[str, str]]) -> dict[str, bytes]:
                 f'<c r="{address}" t="inlineStr"><is>'
                 f'<t{preserve}>{escape(value)}</t></is></c>'
             ).encode()
-            if len(worksheet) + len(markup) + len(b"</row>") > limit:
+            if len(worksheet) + len(markup) + len(b"</row>") + len(closing) > limit:
                 raise XlsxXmlError("XLSX XML exceeds the byte limit.")
             worksheet.extend(markup)
         worksheet.extend(b"</row>")
     worksheet.extend(closing)
-    parts[_WORKSHEET] = bytes(worksheet)
+    return bytes(worksheet)
+
+
+def write_xlsx_xml(cells: list[tuple[str, str]]) -> dict[str, bytes]:
+    """Serialize fixed XML parts and inline strings from a validated projection."""
+    validate_xlsx_cells(cells)
+    sheet_count = split_xlsx_position(cells[-1][0])[0] or 1
+    sheets = XLSX_SHEET_PARTS[:sheet_count]
+    parts = _control_parts(sheets)
+    remaining = _MAX_XML_BYTES - sum(map(len, parts.values()))
+    by_sheet = groupby(cells, key=lambda item: split_xlsx_position(item[0])[0])
+    for path, (_, items) in zip(sheets, by_sheet, strict=True):
+        values = [
+            (split_xlsx_position(position)[1], value) for position, value in items
+        ]
+        parts[path] = _write_sheet(values, remaining)
+        remaining -= len(parts[path])
     return parts

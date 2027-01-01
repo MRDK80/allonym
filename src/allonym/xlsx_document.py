@@ -1,4 +1,4 @@
-"""Canonical local XLSX projection and exact artifact verification for ADR-599."""
+"""Canonical local XLSX projection and verification for ADR-599 and ADR-723."""
 
 import hashlib
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 from allonym.local_document import is_local_document_path, read_local_document
 from allonym.xlsx_package import (
     MAX_XLSX_BYTES,
+    MAX_XLSX_SHEETS,
     XlsxPackageError,
     read_xlsx_parts,
     write_xlsx_parts,
@@ -14,6 +15,7 @@ from allonym.xlsx_package import (
 from allonym.xlsx_xml import (
     XlsxXmlError,
     read_xlsx_xml,
+    split_xlsx_position,
     validate_xlsx_cells,
     write_xlsx_xml,
 )
@@ -47,7 +49,7 @@ def _check_json_size(text: str) -> None:
 
 
 def parse_xlsx_projection(text: str) -> list[tuple[str, str]]:
-    """Read only the ordered array of two-string cell records."""
+    """Read ordered legacy pairs or multi-sheet triples into exact cell identities."""
     _check_json_size(text)
     try:
         raw = json.loads(text)
@@ -57,14 +59,26 @@ def parse_xlsx_projection(text: str) -> list[tuple[str, str]]:
         raise XlsxError("Invalid XLSX cell records.")
     cells: list[tuple[str, str]] = []
     for item in raw:
-        if (
-            not isinstance(item, list)
-            or len(item) != 2
-            or not isinstance(item[0], str)
-            or not isinstance(item[1], str)
-        ):
+        if not isinstance(item, list):
             raise XlsxError("Invalid XLSX cell record.")
-        cells.append((item[0], item[1]))
+        if len(item) == 2:
+            address, value = item
+            if (
+                isinstance(address, str) and "!" not in address
+                and isinstance(value, str)
+            ):
+                cells.append((address, value))
+                continue
+        if len(item) == 3:
+            ordinal, address, value = item
+            if (
+                type(ordinal) is int and 1 <= ordinal <= MAX_XLSX_SHEETS
+                and isinstance(address, str) and "!" not in address
+                and isinstance(value, str)
+            ):
+                cells.append((f"Sheet{ordinal}!{address}", value))
+                continue
+        raise XlsxError("Invalid XLSX cell record.")
     _validate_cells(cells)
     return cells
 
@@ -76,10 +90,18 @@ def _validate_cells(cells: list[tuple[str, str]]) -> None:
         raise XlsxError("Cell values do not match the XLSX profile.") from None
 
 
+def is_multi_sheet_projection(cells: list[tuple[str, str]]) -> bool:
+    """Distinguish validated multi-sheet records from the original profile."""
+    return "!" in cells[0][0]
+
+
 def serialize_xlsx_projection(cells: list[tuple[str, str]]) -> str:
     """Emit deterministic JSON and independently check the exact projection."""
     _validate_cells(cells)
-    result = json.dumps(cells, separators=(",", ":"), ensure_ascii=False)
+    records: list[tuple[str, str]] | list[tuple[int, str, str]] = cells
+    if is_multi_sheet_projection(cells):
+        records = [(*split_xlsx_position(position), value) for position, value in cells]
+    result = json.dumps(records, separators=(",", ":"), ensure_ascii=False)
     if parse_xlsx_projection(result) != cells:
         raise XlsxError("XLSX JSON did not preserve the checked cells.")
     return result

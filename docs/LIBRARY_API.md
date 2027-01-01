@@ -3,7 +3,8 @@
 This is the public integration contract, independent of the CLI. Use public
 imports rather than internal modules. Executable quickstart, round-trip,
 secret-blocking, untrusted-response and CLI/rotation scenarios are in the
-[examples index](../examples/README.md).
+[examples index](../examples/README.md). For current document profiles and
+release-specific installation, see the [format matrix](INSTALLATION.md#document-formats).
 
 Per the [language policy](LANGUAGE_POLICY.md), the canonical API reference and
 public docstrings are English-only; no Russian API mirror is required. Main
@@ -112,12 +113,17 @@ documents, resource limits and refusal rules.
 ## Minimal local DOCX
 
 Call `PrivacyGateway.prepare_docx(path, output_path=protected_path)` for the
-three-part [ADR-595 profile](ADR-595-local-docx.md). The new protected DOCX
+three-part [ADR-595 profile](ADR-595-local-docx.md), extended by
+[ADR-722](ADR-722-docx-tables.md) to accept simple rectangular tables.
+Each table cell contains one paragraph, possibly empty. The projection lists
+body paragraphs and table cells in order. The new protected DOCX
 stays local. Only `PreparedPayload.text` is eligible for handoff after operator
 review. To restore, call `restore_docx(response, context=prepared.context,
 output_path=restored_path)`. A `Path` selects a local minimal DOCX and a
-`str` supplies the exact protected text. The signed route refuses an edited
-projection before reading the manifest. The restored DOCX contains sensitive
+`str` supplies the exact protected text. Paragraph-only files retain route
+2.5. Table documents use route 2.7 and bind the layout. The signed route
+refuses an edited projection or changed response layout before reading the
+manifest. The restored DOCX contains sensitive
 plaintext and stays local. DOCX output paths must end in `.docx`. Library
 output files are created without replacing existing paths.
 
@@ -127,16 +133,19 @@ commands. A local plain-text response file can be selected explicitly on restore
 ## Minimal local XLSX
 
 Call `PrivacyGateway.prepare_xlsx(path, output_path=protected_path)` for the
-[ADR-599 profile](ADR-599-local-xlsx.md). It accepts a single visible
-`Sheet1` with plain text cells and writes a new protected XLSX. Review the
-entire `PreparedPayload.text` projection before handing it to a provider. The
-projection is JSON containing cell coordinates and protected strings. The
-workbook and the restore context stay local.
+[ADR-599](ADR-599-local-xlsx.md) and [ADR-723](ADR-723-local-xlsx-sheets.md)
+profiles. They accept one to eight visible text sheets with canonical names
+`Sheet1` through `Sheet8` in order. Prepare writes a new protected XLSX. Review
+the entire `PreparedPayload.text` projection before handing it to a provider.
+A single sheet uses JSON records `[address, text]` and signed route 2.6. A
+multi-sheet workbook uses records `[sheet, address, text]` with one-based
+integer sheet numbers and signed route 2.8. The workbook and the restore
+context stay local.
 
 Call `restore_xlsx(response, context=prepared.context, output_path=restored_path)`
 with a local minimal workbook (`Path`) or its protected JSON projection
-(`str`). The signed route refuses edited coordinates or values before reading
-the manifest. The returned `RestoredPayload.text` is the restored JSON
+(`str`). The signed route refuses edited sheet order, coordinates or values before
+reading the manifest. The returned `RestoredPayload.text` is the restored JSON
 projection and contains sensitive values. Keep it and the restored workbook
 local. Both methods require a local `.xlsx` destination and refuse to replace
 an existing file. Use trusted local filesystems for the input, outputs and
@@ -153,21 +162,24 @@ application may add XLSX parts outside the accepted profile when saving.
 ## Local digital PDF input
 
 `PrivacyGateway.prepare_pdf(path, review=...)` accepts one local digital PDF
-matching the narrow [ADR-598 profile](ADR-598-local-pdf-text.md). Install the
-optional `allonym[pdf]` extra for local extraction and rendering. The first
-profile covers one visible RU/EN text column using the fixed font and a single
-PDF revision. Scans and mixed text/image pages are refused. Office exports
-are accepted only when they match this specific profile. A temporary root
-that cannot be verified as local causes `DetectionError` with status `BLOCKED`
-before the source is read. The default result workspace uses the verified root.
-See [ADR-657](ADR-657-local-digital-pdf-temp.md).
+matching the narrow [ADR-724 profile](ADR-724-multipage-digital-pdf.md). Install
+the optional `allonym[pdf]` extra for local extraction and rendering. The
+profile accepts one to eight pages with one visible RU/EN text column per page,
+the fixed font and a single PDF revision. Scans and mixed text/image pages
+are refused. Office exports are accepted only when they match this specific
+profile. A temporary root that cannot be verified as local causes
+`DetectionError` with status `BLOCKED` before the source is read. The default
+result workspace uses the verified root. See [ADR-657](ADR-657-local-digital-pdf-temp.md).
 
-The caller supplies a trusted local callback receiving a `PdfReview` with
-`png` (the complete rendered page) and `transcript` (the verified source text).
+The caller supplies a trusted local callback receiving one `PdfReview` per
+page, in source order. Each review contains `png` (the complete rendered page),
+`transcript` (its verified text), `page_number` (one-based) and `page_count`.
 The callback must compare the complete page and transcript before returning
-literal `True`. The library rejects failed extraction, an unconfirmed review,
-and changed input. Treat the callback input as sensitive and keep it local.
-Never log it or send it to a provider.
+literal `True` for every page. The library refuses the entire document after
+any failed extraction, unconfirmed page or changed input. Treat the callback
+input as sensitive and keep it local. Never log it or send it to a provider.
+
+The confirmed page transcripts are joined with one blank line between pages.
 
 After a successful call, review the complete protected `PreparedPayload.text`
 before handoff. Pass the protected response to `PrivacyGateway.restore` with
@@ -178,18 +190,25 @@ writes a protected text prompt with the standard signed local artifacts.
 ## Local PDF scan input
 
 `PrivacyGateway.prepare_pdf_scan(path, config=..., review=...)` accepts a local
-single-page PDF containing one JPEG scan in the
-[ADR-620 profile](ADR-620-local-pdf-scan-ocr.md). Install `allonym[ocr]` and
+PDF with one full-page JPEG scan per page in the
+[ADR-737 profile](ADR-737-page-by-page-pdf-scan-ocr.md). Install `allonym[ocr]` and
 provide an `ImageOCRConfig` for the pinned Tesseract executable and Russian and
 English language data. The CLI uses a local Tk review window when invoked as
 `prepare-pdf-scan FILE --ocr-config CONFIG`.
 
 The trusted callback receives an `ImageReview` containing the complete raster
-used for local OCR and its proposed transcript. Confirm only after comparing
-the entire page and transcript, including line order and any missing regions.
+used for local OCR and its proposed transcript. For multiple pages it is called
+once per page, in order, and receives a `PdfScanReview` with `page_number`
+(one-based) and `page_count` in addition to the existing fields. Confirm only
+after comparing the entire page and transcript, including line order and any
+missing regions.
 Keep the callback input local. An unreadable or uncertain region, a rejected
-review, or a changed source prevents publication. A PDF with both a raster
-and an embedded text layer is outside this profile.
+review, or a changed source prevents publication of the whole scan. A PDF
+with both a raster and an embedded text layer is outside this profile.
+Review time is separate from local per-page worker timeouts. The source snapshot
+is limited to 64 MiB and active OCR workspace files to 128 MiB. The complete
+transcript and protected text must each fit the 512 KiB signed restore text
+budget. Page transcripts are joined with one blank line between pages.
 
 Review the returned protected `PreparedPayload.text` before external handoff.
 Use the existing signed `restore` route and `discard` to release the context.

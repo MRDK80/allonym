@@ -3,6 +3,8 @@
 Status: accepted for implementation. Scope: [#595](https://github.com/MRDK80/allonym/issues/595).
 This profile follows [ADR-525](ADR-525-format-expansion-evaluation.md)
 and the existing [external trust boundary](SECURITY.md).
+This decision defines the original paragraph profile. For rectangular
+tables and signed route 2.7, see the extension in [ADR-722](ADR-722-docx-tables.md).
 
 ## Local workflow
 

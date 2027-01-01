@@ -1,4 +1,4 @@
-"""Bounded OOXML control parts and plain paragraph projection for ADR-595."""
+"""Bounded OOXML control parts, paragraphs and tables for ADR-595 and ADR-722."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ _MAX_XML_BYTES = 2 * 1024 * 1024
 _MAX_CONTROL_BYTES = 16 * 1024
 _MAX_TEXT_BYTES = 512 * 1024
 _MAX_PARAGRAPHS = 2_000
+_MAX_COLUMNS = 64
 _MAX_FRAGMENTS = 16_000
 _MAX_ELEMENTS = 40_000
 _MAX_DEPTH = 8
@@ -43,6 +44,10 @@ _TYPE_ENTRIES = (
     ("Default", (("ContentType", "application/xml"), ("Extension", "xml"))),
     ("Override", (("ContentType", _DOCUMENT_TYPE), ("PartName", f"/{_DOCUMENT}"))),
 )
+
+
+# Empty for 2.5. Otherwise one entry per body block, in reading order.
+DocxLayout = tuple[tuple[int, int] | None, ...]
 
 
 class DocxXmlError(ValueError):
@@ -206,7 +211,82 @@ def _read_text(element: ET.Element) -> str:
     return text
 
 
-def _read_body(root: ET.Element) -> list[str]:
+def _layout_size(layout: DocxLayout) -> int:
+    if not 1 <= len(layout) <= _MAX_PARAGRAPHS:
+        raise DocxXmlError("Invalid DOCX block count.")
+    count = 0
+    has_table = False
+    for block in layout:
+        if block is None:
+            count += 1
+        else:
+            rows, columns = block
+            if (
+                type(rows) is not int or type(columns) is not int
+                or not 1 <= rows <= _MAX_PARAGRAPHS or not 1 <= columns <= _MAX_COLUMNS
+            ):
+                raise DocxXmlError("Invalid DOCX table dimensions.")
+            has_table = True
+            count += rows * columns
+        if count > _MAX_PARAGRAPHS:
+            raise DocxXmlError("DOCX exceeds the combined paragraph count.")
+    if not has_table:
+        raise DocxXmlError("DOCX table layout requires a table.")
+    return count
+
+
+def read_docx_layout(raw: object, line_count: int) -> DocxLayout:
+    """Check the signed 2.7 shape without expanding any untrusted dimensions."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= _MAX_PARAGRAPHS:
+        raise DocxXmlError("Invalid DOCX layout.")
+    blocks: list[tuple[int, int] | None] = []
+    for item in raw:
+        if item == "p":
+            blocks.append(None)
+        elif isinstance(item, list) and len(item) == 2:
+            blocks.append((item[0], item[1]))
+        else:
+            raise DocxXmlError("Invalid DOCX layout block.")
+    layout = tuple(blocks)
+    if _layout_size(layout) != line_count:
+        raise DocxXmlError("DOCX layout does not match the protected lines.")
+    return layout
+
+
+def _table_paragraphs(
+    table: ET.Element, remaining: int,
+) -> tuple[tuple[int, int], list[ET.Element]]:
+    _container(table, f"{{{_WORD_NS}}}tbl")
+    rows = list(table)
+    grid = None
+    if rows and rows[0].tag == f"{{{_WORD_NS}}}tblGrid":
+        grid = rows.pop(0)
+        _container(grid, f"{{{_WORD_NS}}}tblGrid")
+    if not rows or not 1 <= len(rows[0]) <= _MAX_COLUMNS:
+        raise DocxXmlError("Invalid DOCX table size.")
+    width = len(rows[0])
+    if len(rows) * width > remaining:
+        raise DocxXmlError("DOCX exceeds the combined paragraph count.")
+    if grid is not None:
+        if len(grid) != width:
+            raise DocxXmlError("DOCX grid width mismatch.")
+        for column in grid:
+            _container(column, f"{{{_WORD_NS}}}gridCol")
+            _control_leaf(column)
+    paragraphs = []
+    for row in rows:
+        _container(row, f"{{{_WORD_NS}}}tr")
+        if len(row) != width:
+            raise DocxXmlError("DOCX table must be rectangular.")
+        for cell in row:
+            _container(cell, f"{{{_WORD_NS}}}tc")
+            if len(cell) != 1:
+                raise DocxXmlError("DOCX cells require one paragraph.")
+            paragraphs.append(cell[0])
+    return (len(rows), width), paragraphs
+
+
+def _read_body(root: ET.Element) -> tuple[list[str], DocxLayout]:
     _container(root, f"{{{_WORD_NS}}}document")
     if len(root) != 1:
         raise DocxXmlError("DOCX requires a single main body.")
@@ -214,9 +294,21 @@ def _read_body(root: ET.Element) -> list[str]:
     _container(body, f"{{{_WORD_NS}}}body")
     if not 1 <= len(body) <= _MAX_PARAGRAPHS:
         raise DocxXmlError("DOCX has an unsupported paragraph count.")
+    blocks: list[tuple[int, int] | None] = []
+    elements: list[ET.Element] = []
+    for block in body:
+        if block.tag == f"{{{_WORD_NS}}}tbl":
+            shape, cells = _table_paragraphs(block, _MAX_PARAGRAPHS - len(elements))
+            blocks.append(shape)
+            elements.extend(cells)
+        else:
+            if len(elements) == _MAX_PARAGRAPHS:
+                raise DocxXmlError("DOCX exceeds the combined paragraph count.")
+            blocks.append(None)
+            elements.append(block)
     remaining = _MAX_FRAGMENTS
     paragraphs = []
-    for paragraph in body:
+    for paragraph in elements:
         _container(paragraph, f"{{{_WORD_NS}}}p")
         pieces = []
         length = 0
@@ -235,10 +327,10 @@ def _read_body(root: ET.Element) -> list[str]:
                 pieces.append(text)
         paragraphs.append("".join(pieces))
     validate_docx_paragraphs(paragraphs)
-    return paragraphs
+    return paragraphs, tuple(blocks) if any(blocks) else ()
 
 
-def read_docx_xml(parts: dict[str, bytes]) -> list[str]:
+def read_docx_blocks(parts: dict[str, bytes]) -> tuple[list[str], DocxLayout]:
     """Validate all three XML parts and return their exact paragraph values."""
     _check_part_sizes(parts)
     types, budget = _parse_xml(parts[_CONTENT_TYPES], _CT_NS, _MAX_ELEMENTS)
@@ -249,7 +341,24 @@ def read_docx_xml(parts: dict[str, bytes]) -> list[str]:
     return _read_body(document)
 
 
-def write_docx_xml(paragraphs: list[str]) -> dict[str, bytes]:
+def read_docx_xml(parts: dict[str, bytes]) -> list[str]:
+    """Read the plain paragraph profile without silently flattening a table."""
+    paragraphs, layout = read_docx_blocks(parts)
+    if layout:
+        raise DocxXmlError("DOCX tables require layout-aware processing.")
+    return paragraphs
+
+
+def _paragraph_markup(paragraph: str) -> str:
+    if not paragraph:
+        return "<w:p/>"
+    preserve = ' xml:space="preserve"' if paragraph != paragraph.strip() else ""
+    return f"<w:p><w:r><w:t{preserve}>{escape(paragraph)}</w:t></w:r></w:p>"
+
+
+def write_docx_xml(
+    paragraphs: list[str], layout: DocxLayout = (),
+) -> dict[str, bytes]:
     """Build fresh fixed control parts and canonical XML from paragraphs."""
     validate_docx_paragraphs(paragraphs)
     type_entries = []
@@ -270,16 +379,28 @@ def write_docx_xml(paragraphs: list[str]) -> dict[str, bytes]:
     closing = b"</w:body></w:document>"
     body = bytearray(opening, "utf-8")
     limit = _MAX_XML_BYTES - sum(map(len, parts.values())) - len(closing)
-    for paragraph in paragraphs:
-        if paragraph:
-            preserve = ' xml:space="preserve"' if paragraph != paragraph.strip() else ""
-            markup = f"<w:p><w:r><w:t{preserve}>{escape(paragraph)}</w:t></w:r></w:p>"
-        else:
-            markup = "<w:p/>"
+    if layout and _layout_size(layout) != len(paragraphs):
+        raise DocxXmlError("DOCX layout does not match the paragraph count.")
+
+    def append(markup: str) -> None:
         encoded = markup.encode("utf-8")
         if len(body) + len(encoded) > limit:
             raise DocxXmlError("DOCX XML exceeds the byte limit.")
         body.extend(encoded)
+
+    values = iter(paragraphs)
+    for block in layout or (None,) * len(paragraphs):
+        if block is None:
+            append(_paragraph_markup(next(values)))
+            continue
+        rows, columns = block
+        append("<w:tbl><w:tblGrid>" + "<w:gridCol/>" * columns + "</w:tblGrid>")
+        for _ in range(rows):
+            append("<w:tr>")
+            for _ in range(columns):
+                append("<w:tc>" + _paragraph_markup(next(values)) + "</w:tc>")
+            append("</w:tr>")
+        append("</w:tbl>")
     body.extend(closing)
     parts[_DOCUMENT] = bytes(body)
     return parts

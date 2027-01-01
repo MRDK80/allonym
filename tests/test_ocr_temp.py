@@ -13,7 +13,7 @@ from allonym.local_ocr_temp import (
     _linux_mount_is_local,
     require_local_ocr_temp,
 )
-from allonym.local_worker import run_local_worker
+from allonym.local_worker import LocalWorkerError, run_local_worker
 from tests.conftest import run_cli
 
 _NETWORK = "//synthetic-host/synthetic-share"
@@ -126,6 +126,24 @@ def test_worker_uses_checked_directory_for_stdin_and_child_temp(
     assert Path(folder).resolve().parent == tmp_path.resolve()
     assert overrides == [folder] * 3
     assert list(tmp_path.iterdir()) == []
+
+
+def test_workspace_budget_includes_worker_input_and_scratch(tmp_path: Path) -> None:
+    worker = [
+        sys.executable, "-B", "-c",
+        "from pathlib import Path; Path('scratch').write_bytes(b'data'); print('ok')",
+    ]
+    result = run_local_worker(
+        worker, b"x", timeout=5, limit=1024, failure="worker failed",
+        workspace_prefix="test-ocr-", temp_root=tmp_path, workspace_limit=5,
+    )
+    assert result.splitlines() == [b"ok"]
+    with pytest.raises(LocalWorkerError, match="worker failed"):
+        run_local_worker(
+            worker, b"x", timeout=5, limit=1024, failure="worker failed",
+            workspace_prefix="test-ocr-", temp_root=tmp_path, workspace_limit=4,
+        )
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux mountinfo simulation")

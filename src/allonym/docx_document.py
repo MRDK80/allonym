@@ -1,4 +1,4 @@
-"""Local DOCX input and independently verified output for ADR-595."""
+"""Local DOCX input and independently verified output for ADR-595 and ADR-722."""
 
 from __future__ import annotations
 
@@ -12,8 +12,9 @@ from allonym.docx_package import (
     write_docx_parts,
 )
 from allonym.docx_xml import (
+    DocxLayout,
     DocxXmlError,
-    read_docx_xml,
+    read_docx_blocks,
     validate_docx_paragraphs,
     write_docx_xml,
 )
@@ -33,11 +34,17 @@ def is_local_docx_output(path: Path) -> bool:
 
 
 def read_docx_text(path: Path) -> str:
-    """Return exact decoded paragraphs joined by LF, without office automation."""
+    """Return only the projection for display or comparison."""
+    return read_docx(path)[0]
+
+
+def read_docx(path: Path) -> tuple[str, DocxLayout]:
+    """Read layout and text from a single bounded package snapshot."""
     try:
         data = read_local_document(path, MAX_DOCX_BYTES, "DOCX", DocxError)
         parts = read_docx_parts(data)
-        return "\n".join(read_docx_xml(parts))
+        values, layout = read_docx_blocks(parts)
+        return "\n".join(values), layout
     except (DocxPackageError, DocxXmlError) as exc:
         raise DocxError(str(exc)) from None
 
@@ -69,14 +76,14 @@ def docx_text_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def verified_docx_bytes(text: str) -> bytes:
+def verified_docx_bytes(text: str, layout: DocxLayout = ()) -> bytes:
     """Rebuild a fresh package and independently reparse its exact output bytes."""
     values = _paragraphs(text)
     try:
-        payload = write_docx_parts(write_docx_xml(values))
-        reparsed = read_docx_xml(read_docx_parts(payload))
+        payload = write_docx_parts(write_docx_xml(values, layout))
+        reparsed, shape = read_docx_blocks(read_docx_parts(payload))
     except (DocxPackageError, DocxXmlError) as exc:
         raise DocxError(str(exc)) from None
-    if reparsed != values:
+    if reparsed != values or shape != layout:
         raise DocxError("DOCX output did not preserve the checked paragraphs.")
     return payload

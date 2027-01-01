@@ -18,18 +18,26 @@ def confirm_image_review(review: ImageReview) -> bool:
 
 
 def confirm_pdf_review(review: PdfReview) -> bool:
+    title = "Allonym — Local PDF review"
+    if review.page_count > 1:
+        title += f" — Page {review.page_number} of {review.page_count}"
     return _confirm_review(
-        review.png, review.transcript, title="Allonym — Local PDF review",
+        review.png, review.transcript, title=title,
         instruction="Compare the full page and transcript before preparing text.",
         fit_screen=True,
     )
 
 
 def confirm_pdf_scan_review(review: ImageReview) -> bool:
+    from allonym.pdf_scan_ocr import PdfScanReview
+
+    title = "Allonym — Local PDF scan review"
+    if isinstance(review, PdfScanReview):
+        title += f" — Page {review.page_number} of {review.page_count}"
     return _confirm_review(
         review.png,
         review.transcript,
-        title="Allonym — Local PDF scan review",
+        title=title,
         instruction="Check the whole scan against the transcript. Cancel if unsure.",
         fit_screen=True,
     )

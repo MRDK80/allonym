@@ -370,8 +370,9 @@ class PrivacyGateway:
     ) -> PreparedPayload:
         """Review a local PDF scan with pinned OCR, then prepare protected text.
 
-        Compare the complete raster and transcript before returning literal True
-        from the trusted local reviewer. Review the protected result before handoff.
+        For every page, compare the complete raster and transcript before returning
+        literal True from the trusted local reviewer. Review the protected result
+        before handoff.
         """
         from allonym.pdf_scan_ocr import (
             PdfScanInputError,

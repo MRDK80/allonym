@@ -325,7 +325,9 @@ def test_pdf_intake(
     reviewed: list[str] = []
     previews: list[bytes] = []
 
-    def recognize(png: bytes, config: ImageOCRConfig, temp_root: Path) -> bytes:
+    def recognize(
+        png: bytes, config: ImageOCRConfig, temp_root: Path, *, workspace_limit: int,
+    ) -> bytes:
         # A controlled OCR response tests the review boundary, not engine accuracy.
         raster.append(png)
         score = 69 if case == "uncertain" else 96

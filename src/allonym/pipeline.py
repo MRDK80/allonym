@@ -71,6 +71,7 @@ from allonym.docx_document import (
 from allonym.docx_xml import DocxLayout
 from allonym.financial import FINANCIAL_TYPES
 from allonym.financial_validation import FinancialValidation
+from allonym.input_parser import _DEFAULT_MAX_BYTES
 from allonym.json_document import DocumentError, JsonValue
 from allonym.json_prepare import (
     ProtectedContent,
@@ -365,6 +366,14 @@ def prepare_pipeline(
             return PipelineResult(status=ProcessingStatus.BLOCKED, message=str(exc))
 
     if reviewed_pdf:
+        if local_pdf_scan and (
+            len(text.encode("utf-8")) > _DEFAULT_MAX_BYTES
+            or len(content.text.encode("utf-8")) > _DEFAULT_MAX_BYTES
+        ):
+            return PipelineResult(
+                status=ProcessingStatus.BLOCKED,
+                message="PDF scan text exceeds the signed restore byte limit.",
+            )
         try:
             _verify_line_substitutions(text, content, "PDF", "line", InputError)
         except InputError as exc:

@@ -73,7 +73,7 @@ Translation status: current
   таблиц CSV и TSV.
 - DOCX и XLSX в ограниченных профилях. Защищённые файлы остаются локально.
   Перед отправкой модели проверьте защищённое текстовое представление.
-- PNG/JPEG и поддерживаемые одностраничные PDF-сканы. Дополнение `ocr`
+- PNG/JPEG и поддерживаемые PDF-сканы с локальной сверкой каждой страницы. Дополнение `ocr`
   устанавливает зависимости Python для локального OCR. Tesseract нужно
   установить отдельно.
 - Поддерживаемые цифровые PDF до восьми страниц через дополнение `pdf`
@@ -84,7 +84,7 @@ Translation status: current
 
 См. [Library API и ограничения форматов](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
 [настройку OCR изображений](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
-[профиль PDF-сканов](https://github.com/MRDK80/allonym/blob/main/docs/ADR-620-local-pdf-scan-ocr.md)
+[профиль PDF-сканов](https://github.com/MRDK80/allonym/blob/main/docs/ADR-737-page-by-page-pdf-scan-ocr.md)
 и [настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Требования

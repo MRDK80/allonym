@@ -184,18 +184,25 @@ writes a protected text prompt with the standard signed local artifacts.
 ## Local PDF scan input
 
 `PrivacyGateway.prepare_pdf_scan(path, config=..., review=...)` accepts a local
-single-page PDF containing one JPEG scan in the
-[ADR-620 profile](ADR-620-local-pdf-scan-ocr.md). Install `allonym[ocr]` and
+PDF with one full-page JPEG scan per page in the
+[ADR-737 profile](ADR-737-page-by-page-pdf-scan-ocr.md). Install `allonym[ocr]` and
 provide an `ImageOCRConfig` for the pinned Tesseract executable and Russian and
 English language data. The CLI uses a local Tk review window when invoked as
 `prepare-pdf-scan FILE --ocr-config CONFIG`.
 
 The trusted callback receives an `ImageReview` containing the complete raster
-used for local OCR and its proposed transcript. Confirm only after comparing
-the entire page and transcript, including line order and any missing regions.
+used for local OCR and its proposed transcript. For multiple pages it is called
+once per page, in order, and receives a `PdfScanReview` with `page_number`
+(one-based) and `page_count` in addition to the existing fields. Confirm only
+after comparing the entire page and transcript, including line order and any
+missing regions.
 Keep the callback input local. An unreadable or uncertain region, a rejected
-review, or a changed source prevents publication. A PDF with both a raster
-and an embedded text layer is outside this profile.
+review, or a changed source prevents publication of the whole scan. A PDF
+with both a raster and an embedded text layer is outside this profile.
+Review time is separate from local per-page worker timeouts. The source
+snapshot is limited to 64 MiB, and the complete transcript and protected text
+must each fit the 512 KiB signed restore text budget. Page transcripts are
+joined with one blank line between pages.
 
 Review the returned protected `PreparedPayload.text` before external handoff.
 Use the existing signed `restore` route and `discard` to release the context.

@@ -25,9 +25,10 @@ manifest/route/report fields do not contain the source values in plaintext.
 ### Document extraction and manual review
 
 The [accepted profiles](INSTALLATION.md#document-formats) check the entire
-supported document before preparation. Unsupported structure, source changes,
-and cancelled or incomplete review cause refusal without protected output.
+supported document before preparation and refuse unsupported structure.
 For OCR and digital PDF, compare each complete raster with its transcript.
+Allonym refuses the whole input before writing protected output if any review
+is unconfirmed or the source differs from its snapshot when reread after review.
 Recognition can omit a line or change a value even at high confidence.
 The detector and independent validator examine the text available after
 extraction. Treat faces, QR codes, and other visual-only information as outside

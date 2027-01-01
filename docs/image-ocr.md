@@ -40,10 +40,12 @@ five keys:
 | `eng_sha256` | Lowercase SHA-256 of `eng.traineddata`. |
 | `rus_sha256` | Lowercase SHA-256 of `rus.traineddata`. |
 
-Use the existing signing profile and keyring:
+Use the existing signing profile and keyring. For a synthetic run, copy the
+repository's [example detector configuration](../config.example/entities.yaml)
+to the working directory as `entities.yaml`.
 
 ```bash
-allonym prepare-image FILE --ocr-config OCR_CONFIG --signing-profile PROFILE --out OUTPUT_DIRECTORY
+allonym prepare-image FILE --config entities.yaml --ocr-config OCR_CONFIG --signing-profile PROFILE --out OUTPUT_DIRECTORY
 ```
 
 The local window shows the
@@ -79,13 +81,16 @@ See [ADR-594](ADR-594-local-image-ocr.md) and the [security model](SECURITY.md).
 Use the separate `prepare-pdf-scan` command or
 [`PrivacyGateway.prepare_pdf_scan`](LIBRARY_API.md#local-pdf-scan-input)
 for the [ADR-737 PDF scan profile](ADR-737-page-by-page-pdf-scan-ocr.md).
+For this expanded profile, use an installed package built from a revision
+that includes ADR-737. The [format matrix](INSTALLATION.md#document-formats)
+identifies the verified source revision.
 The same Tesseract pins and local temporary storage rules apply.
 Each page has one complete JPEG. Confirm every page against its transcript
-and check the protected text separately before handoff. The
-[format matrix](INSTALLATION.md#document-formats) lists the separate page,
-snapshot, workspace and transcript budgets.
+and check the protected text separately before handoff. The format matrix
+lists the separate page, snapshot, workspace and transcript budgets.
 
-The [#726 synthetic acceptance](https://github.com/MRDK80/allonym/issues/726)
-found a transcription error on both a clean PNG and a PDF scan. A deliberately
-removed line in a scan also removed the corresponding value from detection.
+The [#726 synthetic acceptance](https://github.com/MRDK80/allonym/issues/726#issuecomment-8283363238)
+found a transcription error on both a clean PNG and a PDF scan. A line
+removed from the control scan before OCR was absent from the transcript
+and detector output.
 Review the whole source and transcript even when the OCR result is accepted.

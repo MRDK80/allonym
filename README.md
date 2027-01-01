@@ -62,8 +62,9 @@ See the [security model](https://github.com/MRDK80/allonym/blob/main/docs/SECURI
 
 ## Supported inputs
 
-This section describes the source profiles verified in
-[#726](https://github.com/MRDK80/allonym/issues/726). For the published
+This section describes the capabilities of this source revision.
+[#726](https://github.com/MRDK80/allonym/issues/726) verified the table,
+Office and PDF profiles and measured local OCR. For the published
 0.8.1 Beta package, use the documentation at [v0.8.1](https://github.com/MRDK80/allonym/tree/v0.8.1).
 
 - Text, JSON and YAML, plus strict CSV and TSV round trips for supported tables.

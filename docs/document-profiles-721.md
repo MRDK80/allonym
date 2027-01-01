@@ -3,9 +3,9 @@
 The [#721](https://github.com/MRDK80/allonym/issues/721) baseline uses
 [8577cbc](https://github.com/MRDK80/allonym/commit/8577cbca1b79ccde186509b7c3a19bdba38e905d).
 A later [format matrix](INSTALLATION.md#document-formats) describes the profiles
-verified in [#726](https://github.com/MRDK80/allonym/issues/726), including the
-separate extraction and detection measurements. The tables and proposals below
-record the #721 baseline at the time of its audit.
+verified in #726. See the [acceptance results](https://github.com/MRDK80/allonym/issues/726#issuecomment-8283363238)
+for separate extraction and detection measurements. The tables and proposals
+below record the #721 baseline at the time of its audit.
 A refusal outside an accepted profile is expected. Only protected text reviewed
 by the operator may leave the device. Office files, previews, transcripts,
 manifests, paths and restored results stay local.

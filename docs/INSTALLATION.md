@@ -407,13 +407,16 @@ to install them. Keys are created only by your explicit action.
 
 <a id="document-formats"></a>
 
-## Source profiles verified in #726
+## Supported source profiles
 
 These are the profiles in the verified source at
 [`3376a65`](https://github.com/MRDK80/allonym/commit/3376a658757c0e757d9aca3054472f5f05e49261).
 For the expanded profiles, install a wheel or sdist built from a revision that
 includes them. Select the input explicitly and check the installed CLI with
 `allonym --describe`.
+[#726](https://github.com/MRDK80/allonym/issues/726) exercised CSV/TSV,
+Office and PDF round trips and measured extraction and detection for the
+document and raster fixtures.
 
 | Input | Extra | Accepted profile and result |
 | --- | --- | --- |
@@ -429,7 +432,9 @@ For scanned PDFs, the page count has no fixed ceiling and worker timeouts apply
 per page: 10 seconds for decoding and 15 for OCR. The input snapshot is capped
 at 64 MiB, active OCR workspace files at 128 MiB, and the complete transcript
 and protected text at 512 KiB UTF-8 each. The 4096-pixel side and 12-million-pixel
-limits apply to each page. Both PDF modes and image OCR need verified local
+limits apply to each page, as do the 10 MiB cap on the canonical single-page
+PDF passed to the decoder and the 128 KiB UTF-8 cap on its transcript.
+Both PDF modes and image OCR need verified local
 temporary storage. The CLI review window also needs Tk.
 Choose the PDF mode that matches the source. A mixed text-and-image PDF is
 outside these profiles and a wrong mode is refused.
@@ -437,12 +442,15 @@ outside these profiles and a wrong mode is refused.
 Open existing signed archives with the matching restore command. Paragraph-only
 DOCX retains route 2.5, while tables use 2.7. Single-sheet XLSX retains route
 2.6, while multiple sheets use 2.8 and include one-based sheet identifiers in
-the protected JSON. Keep the signed pair and the original signing profile
-together. A workbook or document saved again by an Office editor may fall
-outside the profile or change the protected projection.
+the protected JSON. Keep `route.json`, `route.json.sig` and `manifest.json`
+together. Use separate, non-nested directories for the trusted signing
+profile and the artifacts.
+Restoring an archive requires access to the Fernet key that encrypted it.
+A workbook or document saved again by an Office editor may fall outside the
+profile or change the protected projection.
 
-See the [bilingual examples](../examples/README.md#document-formats) and
-the [installed-package acceptance results](https://github.com/MRDK80/allonym/issues/726).
+See the [document examples](../examples/README.md#document-formats) and the
+[installed-package results, including the extraction and detection measurements](https://github.com/MRDK80/allonym/issues/726#issuecomment-8283363238).
 
 <!-- pgw-section: evidence -->
 ## Evidence and offline smoke boundary

@@ -256,3 +256,24 @@ def test_repr_does_not_expose_text(cfg: DetectorConfig) -> None:
         rep = repr(e)
         assert "private-repr@example-test.local" not in rep
         assert "private-repr" not in rep
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Inventory ID: +7 (000) 000-01-X07.", []),
+        ("Условный номер: +7 (000) 000-02-Б.", []),
+        ("Телефон: +7 (900) 000-01-07.", ["+7 (900) 000-01-07"]),
+        ("Телефон: +7 (900) 000-01-07-X02.", ["+7 (900) 000-01-07"]),
+        ("Call +44 20 7946 0958.", ["+44 20 7946 0958"]),
+    ],
+)
+def test_phone_match_requires_a_complete_domestic_number(
+    cfg: DetectorConfig, text: str, expected: list[str],
+) -> None:
+    phones = [
+        text[entity.start:entity.end]
+        for entity in detect_entities(text, cfg)
+        if entity.entity_type == EntityType.PHONE
+    ]
+    assert phones == expected

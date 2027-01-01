@@ -57,6 +57,25 @@ def test_residual_phone_blocks() -> None:
     assert result.negative_triggered
 
 
+@pytest.mark.parametrize(
+    ("text", "blocked"),
+    [
+        ("Inventory ID: +7 (000) 000-01-X07.", False),
+        ("Телефон: +7 (900) 000-01-07-X02.", True),
+        ("Call +44 20 7946 0958.", True),
+    ],
+)
+def test_residual_phone_distinguishes_incomplete_domestic_prefix(
+    text: str, blocked: bool,
+) -> None:
+    result = validate(text)
+    if blocked:
+        assert _is_blocked(result)
+    else:
+        assert _is_ok(result)
+    assert any(finding.rule == "phone" for finding in result.findings) == blocked
+
+
 def test_any_secret_blocks() -> None:
     """Секрет → BLOCKED безусловно."""
     result = validate("Настройки: password=SuperSecret123")  # pragma: allowlist secret

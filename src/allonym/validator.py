@@ -69,7 +69,10 @@ _RE_IPV6 = re.compile(
 _RE_PHONE = re.compile(
     r"(?:"
     r"(?:\+7|8)[\s\-]?\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}"
-    r"|\+\d{1,3}[\s\-]?\(?\d{2,4}\)?[\s\-]?\d{2,4}[\s\-]?\d{2,4}(?:[\s\-]?\d{2,4})?"
+    # Do not retry an incomplete +7 number as an international prefix when
+    # a letter appears in place of its final digit group.
+    r"|(?!\+7[ \t-]?\(?\d{3}\)?[ \t-]?\d{3}-\d{2}-[^\W\d_])"
+    r"\+\d{1,3}[\s\-]?\(?\d{2,4}\)?[\s\-]?\d{2,4}[\s\-]?\d{2,4}(?:[\s\-]?\d{2,4})?"
     r")"
 )
 

@@ -3,7 +3,7 @@
 [English](https://github.com/MRDK80/allonym/blob/main/README.md) | [Русский](https://github.com/MRDK80/allonym/blob/main/README.ru.md)
 
 Translation of: README.md  
-Reviewed against commit: 325ee75b4f9bad0319efb79f4a54a4f478cf1356
+Reviewed against commit: a2897b46bc9b8a03f191e2511dfb223a63354629
 Translation status: current
 
 Локальный CLI-инструмент и библиотека для безопасной подготовки корпоративных
@@ -69,22 +69,29 @@ Translation status: current
 
 ## Поддерживаемые форматы
 
+Здесь описаны возможности этой ревизии исходного кода.
+В [#726](https://github.com/MRDK80/allonym/issues/726) проверили профили
+таблиц, Office и PDF и провели замеры локального OCR. Для опубликованного
+пакета 0.8.1 Beta используйте документацию по тегу [v0.8.1](https://github.com/MRDK80/allonym/tree/v0.8.1).
+
 - Текст, JSON и YAML, а также строгое круговое восстановление поддерживаемых
   таблиц CSV и TSV.
-- DOCX и XLSX в ограниченных профилях. Защищённые файлы остаются локально.
-  Перед отправкой модели проверьте защищённое текстовое представление.
-- PNG/JPEG и поддерживаемые PDF-сканы с локальной сверкой каждой страницы. Дополнение `ocr`
-  устанавливает зависимости Python для локального OCR. Tesseract нужно
-  установить отдельно.
-- Поддерживаемые цифровые PDF до восьми страниц через дополнение `pdf`
-  с ручной сверкой каждой страницы.
+- Минимальный DOCX с абзацами и простыми прямоугольными таблицами,
+  XLSX с одним–восемью видимыми текстовыми листами. Защищённые файлы
+  Office остаются локально.
+- PNG/JPEG и PDF-сканы с одним полноразмерным JPEG на страницу.
+  Дополнение `ocr` устанавливает зависимости Python. Локальный Tesseract
+  устанавливается отдельно.
+- Цифровые PDF до восьми страниц с фиксированным текстовым профилем
+  через дополнение `pdf`.
 
-Для изображений и PDF сверяйте извлечённый текст локально. Наружу можно
-передавать только защищённый текст.
+Перед подтверждением сравните полный растр изображения или каждой страницы
+PDF с транскриптом. OCR может искажать и пропускать текст даже при высокой
+уверенности. Передавайте только защищённый текст после отдельной сверки.
 
-См. [Library API и ограничения форматов](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
-[настройку OCR изображений](https://github.com/MRDK80/allonym/blob/main/docs/image-ocr.md),
-[профиль PDF-сканов](https://github.com/MRDK80/allonym/blob/main/docs/ADR-737-page-by-page-pdf-scan-ocr.md)
+См. [матрицу форматов и ограничения](https://github.com/MRDK80/allonym/blob/main/docs/INSTALLATION.ru.md#document-formats),
+[Library API](https://github.com/MRDK80/allonym/blob/main/docs/LIBRARY_API.md),
+[примеры по форматам](https://github.com/MRDK80/allonym/blob/main/examples/README.ru.md#document-formats)
 и [настройку локального NER](https://github.com/MRDK80/allonym/blob/main/docs/local-ner.md).
 
 ## Требования

@@ -290,6 +290,61 @@ The stand-in response is local. Source and restored values, keys, protected
 artifacts and restore contexts are kept local. The temporary example workspace
 is cleaned. See the [supported fields and limits](../docs/detection.md#financial-identifiers).
 
+<a id="document-formats"></a>
+
+## Local document examples
+
+Use synthetic files matching the [format matrix](../docs/INSTALLATION.md#document-formats)
+and a package with the expanded profiles verified in
+[#726](https://github.com/MRDK80/allonym/issues/726). Use an existing local
+`signing-profile` and configured keyring. Copy the repository's synthetic
+[`entities.yaml`](../config.example/entities.yaml) to the working directory.
+Choose new output paths.
+
+### Office round trips
+
+Use a minimal DOCX with a rectangular text table and a minimal XLSX with two
+visible text sheets named `Sheet1` and `Sheet2`. Include a synthetic email
+and an empty cell. The protected Office files serve as local stand-ins for the reply.
+
+```bash
+allonym prepare-docx sample.docx --config entities.yaml --signing-profile signing-profile --out docx-output
+allonym restore-docx docx-output/protected.docx --route docx-output/route.json --signing-profile signing-profile --out restored.docx
+allonym prepare-xlsx sample.xlsx --config entities.yaml --signing-profile signing-profile --out xlsx-output
+allonym restore-xlsx xlsx-output/protected.xlsx --route xlsx-output/route.json --signing-profile signing-profile --out restored.xlsx
+```
+
+Compare DOCX paragraphs and table shape, and XLSX sheet order, cell addresses
+and string values. For an external text handoff, review the entire `prompt.txt`.
+Restore requires the original protected projection. A DOCX reply must preserve
+the layout, and an XLSX reply must preserve all sheet and cell identifiers.
+Keep Office files and signed restore artifacts local.
+
+### Image and PDF review
+
+Use a PNG with printed RU/EN text, a supported two-page digital PDF, and a
+supported two-page scan PDF with one JPEG per page. Configure `ocr.json`
+with the [local Tesseract settings](../docs/image-ocr.md#local-setup) and
+run the following in a local Tk session.
+
+```bash
+allonym prepare-image sample.png --config entities.yaml --ocr-config ocr.json --signing-profile signing-profile --out image-output
+allonym prepare-pdf digital.pdf --config entities.yaml --signing-profile signing-profile --out digital-output
+allonym prepare-pdf-scan scan.pdf --config entities.yaml --ocr-config ocr.json --signing-profile signing-profile --out scan-output
+allonym restore scan-output/prompt.txt --route scan-output/route.json --signing-profile signing-profile --out restored-scan.txt
+```
+
+Compare each whole raster and its transcript, including line order and any
+missing regions. Repeat the scan prepare with a fresh output directory and cancel
+on page two. Expect refusal without protected output. After confirming every
+page, use the protected prompt as a local stand-in for the response and compare
+the restored text with the confirmed transcript. Digital PDF and image output use
+the same text restore flow with their own `prompt.txt` and `route.json`.
+For Library API callbacks and context cleanup, see
+[`prepare_pdf`](../docs/LIBRARY_API.md#local-digital-pdf-input),
+[`prepare_pdf_scan`](../docs/LIBRARY_API.md#local-pdf-scan-input) and
+[`prepare_image`](../docs/LIBRARY_API.md#local-image-input).
+
 ## Further examples
 
 [Epic #96](https://github.com/MRDK80/allonym/issues/96) tracks examples.

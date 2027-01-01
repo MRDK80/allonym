@@ -3,7 +3,8 @@
 This is the public integration contract, independent of the CLI. Use public
 imports rather than internal modules. Executable quickstart, round-trip,
 secret-blocking, untrusted-response and CLI/rotation scenarios are in the
-[examples index](../examples/README.md).
+[examples index](../examples/README.md). For current document profiles and
+release-specific installation, see the [format matrix](INSTALLATION.md#document-formats).
 
 Per the [language policy](LANGUAGE_POLICY.md), the canonical API reference and
 public docstrings are English-only; no Russian API mirror is required. Main
@@ -112,12 +113,17 @@ documents, resource limits and refusal rules.
 ## Minimal local DOCX
 
 Call `PrivacyGateway.prepare_docx(path, output_path=protected_path)` for the
-three-part [ADR-595 profile](ADR-595-local-docx.md). The new protected DOCX
+three-part [ADR-595 profile](ADR-595-local-docx.md), extended by
+[ADR-722](ADR-722-docx-tables.md) to accept simple rectangular tables.
+Each table cell contains one paragraph, possibly empty. The projection lists
+body paragraphs and table cells in order. The new protected DOCX
 stays local. Only `PreparedPayload.text` is eligible for handoff after operator
 review. To restore, call `restore_docx(response, context=prepared.context,
 output_path=restored_path)`. A `Path` selects a local minimal DOCX and a
-`str` supplies the exact protected text. The signed route refuses an edited
-projection before reading the manifest. The restored DOCX contains sensitive
+`str` supplies the exact protected text. Paragraph-only files retain route
+2.5. Table documents use route 2.7 and bind the layout. The signed route
+refuses an edited projection or changed response layout before reading the
+manifest. The restored DOCX contains sensitive
 plaintext and stays local. DOCX output paths must end in `.docx`. Library
 output files are created without replacing existing paths.
 
@@ -199,10 +205,10 @@ missing regions.
 Keep the callback input local. An unreadable or uncertain region, a rejected
 review, or a changed source prevents publication of the whole scan. A PDF
 with both a raster and an embedded text layer is outside this profile.
-Review time is separate from local per-page worker timeouts. The source
-snapshot is limited to 64 MiB, and the complete transcript and protected text
-must each fit the 512 KiB signed restore text budget. Page transcripts are
-joined with one blank line between pages.
+Review time is separate from local per-page worker timeouts. The source snapshot
+is limited to 64 MiB and active OCR workspace files to 128 MiB. The complete
+transcript and protected text must each fit the 512 KiB signed restore text
+budget. Page transcripts are joined with one blank line between pages.
 
 Review the returned protected `PreparedPayload.text` before external handoff.
 Use the existing signed `restore` route and `discard` to release the context.

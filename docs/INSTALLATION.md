@@ -394,15 +394,63 @@ if ($LASTEXITCODE -ne 0) { throw 'pip uninstall failed' }
 - For unsupported Python, install 3.11/3.12 and create a new environment rather
   than changing system packages. Investigate missing-dependency FAILURE in the
   selected environment; do not disable TLS or security controls.
-- Set `Source` to `allonym[ocr]==0.8.1` for [local OCR of images](image-ocr.md)
-  and [supported PDF scans](ADR-737-page-by-page-pdf-scan-ocr.md), or to
-  `allonym[pdf]==0.8.1` for [local digital PDF input](LIBRARY_API.md#local-digital-pdf-input).
-  See the [dependency contract](DEPENDENCIES.md) for prerequisites and development tools.
+- Set `Source` to `allonym[ocr]==0.8.1` for local OCR or
+  `allonym[pdf]==0.8.1` for digital PDF input in the published 0.8.1 Beta.
+  Use the [v0.8.1 documentation](https://github.com/MRDK80/allonym/tree/v0.8.1)
+  for that package's profiles and the [dependency contract](DEPENDENCIES.md)
+  for prerequisites.
 
 Next: the [synthetic quickstart](../examples/01_quickstart.py) and
 [examples index](../examples/README.md) from [epic #96](https://github.com/MRDK80/allonym/issues/96).
 Repository examples need a separate checkout; wheel installation does not promise
 to install them. Keys are created only by your explicit action.
+
+<a id="document-formats"></a>
+
+## Supported source profiles
+
+These are the profiles in the verified source at
+[`3376a65`](https://github.com/MRDK80/allonym/commit/3376a658757c0e757d9aca3054472f5f05e49261).
+For the expanded profiles, install a wheel or sdist built from a revision that
+includes them. Select the input explicitly and check the installed CLI with
+`allonym --describe`.
+[#726](https://github.com/MRDK80/allonym/issues/726) exercised CSV/TSV,
+Office and PDF round trips and measured extraction and detection for the
+document and raster fixtures.
+
+| Input | Extra | Accepted profile and result |
+| --- | --- | --- |
+| Text, JSON, YAML | Base | Text or explicit structured input. Use the same signed context when restoring. |
+| CSV, TSV | Base | One strict UTF-8 table with headers. Keep all cell values and their order in the protected response. [CSV](ADR-596-strict-csv.md), [TSV](ADR-597-strict-tsv.md). |
+| DOCX | Base | Minimal three-part package with paragraphs and top-level rectangular tables. Protected text may be shared after review. Protected and restored DOCX files stay local. [ADR-722](ADR-722-docx-tables.md). |
+| XLSX | Base | One to eight visible text sheets named consecutively from `Sheet1` to `Sheet8`. Review the protected JSON projection. Workbook files stay local. [ADR-723](ADR-723-local-xlsx-sheets.md). |
+| PNG/JPEG | `ocr` | One printed RU/EN image up to 10 MiB, 4096 pixels per side and 12 million pixels. Local Tesseract is required. Review raster and transcript. Restore returns text. [OCR setup](image-ocr.md). |
+| Digital PDF | `pdf` | One to eight pages, fixed font, one visible RU/EN column per page. Document budgets include 10 MiB input, 128 KiB transcript, 8 MiB previews and a 10-second worker limit. Review each page. Restore returns text. [ADR-724](ADR-724-multipage-digital-pdf.md). |
+| Scanned PDF | `ocr` | One full-page baseline JPEG per page. Local Tesseract is required. Review each page in order. Restore returns text. [ADR-737](ADR-737-page-by-page-pdf-scan-ocr.md). |
+
+For scanned PDFs, the page count has no fixed ceiling and worker timeouts apply
+per page: 10 seconds for decoding and 15 for OCR. The input snapshot is capped
+at 64 MiB, active OCR workspace files at 128 MiB, and the complete transcript
+and protected text at 512 KiB UTF-8 each. The 4096-pixel side and 12-million-pixel
+limits apply to each page, as do the 10 MiB cap on the canonical single-page
+PDF passed to the decoder and the 128 KiB UTF-8 cap on its transcript.
+Both PDF modes and image OCR need verified local
+temporary storage. The CLI review window also needs Tk.
+Choose the PDF mode that matches the source. A mixed text-and-image PDF is
+outside these profiles and a wrong mode is refused.
+
+Open existing signed archives with the matching restore command. Paragraph-only
+DOCX retains route 2.5, while tables use 2.7. Single-sheet XLSX retains route
+2.6, while multiple sheets use 2.8 and include one-based sheet identifiers in
+the protected JSON. Keep `route.json`, `route.json.sig` and `manifest.json`
+together. Use separate, non-nested directories for the trusted signing
+profile and the artifacts.
+Restoring an archive requires access to the Fernet key that encrypted it.
+A workbook or document saved again by an Office editor may fall outside the
+profile or change the protected projection.
+
+See the [document examples](../examples/README.md#document-formats) and the
+[installed-package results, including the extraction and detection measurements](https://github.com/MRDK80/allonym/issues/726#issuecomment-8283363238).
 
 <!-- pgw-section: evidence -->
 ## Evidence and offline smoke boundary

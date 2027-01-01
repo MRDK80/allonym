@@ -22,6 +22,19 @@ Detected values selected for tokenization are encrypted locally with Fernet
 manifest/route/report fields do not contain the source values in plaintext.
 `restore` deliberately returns original values: its result is sensitive plaintext.
 
+### Document extraction and manual review
+
+The [accepted profiles](INSTALLATION.md#document-formats) check the entire
+supported document before preparation. Unsupported structure, source changes,
+and cancelled or incomplete review cause refusal without protected output.
+For OCR and digital PDF, compare each complete raster with its transcript.
+Recognition can omit a line or change a value even at high confidence.
+The detector and independent validator examine the text available after
+extraction. Treat faces, QR codes, and other visual-only information as outside
+the text checks. If any part cannot be verified, cancel the whole input.
+Previews, raw transcripts, protected Office files and restoration artifacts
+remain local. Review the final protected text before handoff.
+
 ## Non-guarantees
 
 The system does not prevent multiline/unsupported secrets, passwords outside

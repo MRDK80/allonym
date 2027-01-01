@@ -425,6 +425,62 @@ workspace_clean=True
 артефакты и контекст остаются локальными. Временный рабочий каталог
 очищается. См. [поддерживаемые форматы и ограничения](../docs/detection.ru.md#financial-identifiers).
 
+<a id="document-formats"></a>
+
+## Локальные примеры по форматам
+
+Используйте синтетические файлы из [поддерживаемых профилей](../docs/INSTALLATION.ru.md#document-formats)
+и пакет с расширениями, проверенными в [#726](https://github.com/MRDK80/allonym/issues/726).
+Запускайте команды с существующим локальным `signing-profile` и настроенным
+хранилищем ключей. Выбирайте новые пути вывода.
+
+### Подготовка и восстановление Office
+
+Возьмите минимальный DOCX с прямоугольной текстовой таблицей и минимальный
+XLSX с двумя видимыми текстовыми листами `Sheet1` и `Sheet2`. Добавьте
+синтетический адрес почты и пустую ячейку. Защищённые файлы Office
+используются локально в качестве имитации ответа.
+
+```bash
+allonym prepare-docx sample.docx --signing-profile signing-profile --out docx-output
+allonym restore-docx docx-output/protected.docx --route docx-output/route.json --signing-profile signing-profile --out restored.docx
+allonym prepare-xlsx sample.xlsx --signing-profile signing-profile --out xlsx-output
+allonym restore-xlsx xlsx-output/protected.xlsx --route xlsx-output/route.json --signing-profile signing-profile --out restored.xlsx
+```
+
+Сравните абзацы и форму таблицы DOCX, порядок листов, адреса и строковые
+значения ячеек XLSX. Для передачи текстового результата сверяйте весь
+`prompt.txt`. Для восстановления защищённая проекция должна совпадать
+с результатом подготовки. Для ответа в DOCX сохраняйте структуру таблиц,
+для XLSX — все идентификаторы листов и ячеек. Храните файлы Office и
+подписанные артефакты восстановления локально.
+
+### Сверка изображения и PDF
+
+Возьмите PNG с печатным текстом RU/EN, поддерживаемый двухстраничный
+цифровой PDF и поддерживаемый двухстраничный PDF-скан с одним JPEG на
+страницу. Подготовьте `ocr.json` по [инструкции настройки Tesseract](../docs/image-ocr.md#local-setup)
+и выполните команды в локальном сеансе с Tk.
+
+```bash
+allonym prepare-image sample.png --ocr-config ocr.json --signing-profile signing-profile --out image-output
+allonym prepare-pdf digital.pdf --signing-profile signing-profile --out digital-output
+allonym prepare-pdf-scan scan.pdf --ocr-config ocr.json --signing-profile signing-profile --out scan-output
+allonym restore scan-output/prompt.txt --route scan-output/route.json --signing-profile signing-profile --out restored-scan.txt
+```
+
+Сравните каждый полный растр с транскриптом, проверьте порядок строк
+и пропуски. Повторите подготовку скана с новым каталогом вывода и отмените
+сверку на второй странице. Ожидается отказ без защищённого вывода.
+После подтверждения всех страниц используйте защищённый текст как локальный
+ответ и сравните восстановленный текст с подтверждённым транскриптом.
+Для цифрового PDF и изображения используется тот же текстовый маршрут
+восстановления со своими `prompt.txt` и `route.json`. Обратные вызовы и
+удаление контекста в Library API описаны в разделах
+[`prepare_pdf`](../docs/LIBRARY_API.md#local-digital-pdf-input),
+[`prepare_pdf_scan`](../docs/LIBRARY_API.md#local-pdf-scan-input)
+и [`prepare_image`](../docs/LIBRARY_API.md#local-image-input).
+
 ## Запланированные примеры
 
 Дальнейшие сценарии ведутся в epic

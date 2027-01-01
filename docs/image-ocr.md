@@ -73,3 +73,19 @@ public error types without paths or source contents. The normalized raster and
 transcript are local review material and must not be sent to a provider.
 
 See [ADR-594](ADR-594-local-image-ocr.md) and the [security model](SECURITY.md).
+
+## Scanned PDF and review limits
+
+Use the separate `prepare-pdf-scan` command or
+[`PrivacyGateway.prepare_pdf_scan`](LIBRARY_API.md#local-pdf-scan-input)
+for the [ADR-737 PDF scan profile](ADR-737-page-by-page-pdf-scan-ocr.md).
+The same Tesseract pins and local temporary storage rules apply.
+Each page has one complete JPEG. Confirm every page against its transcript
+and check the protected text separately before handoff. The
+[format matrix](INSTALLATION.md#document-formats) lists the separate page,
+snapshot, workspace and transcript budgets.
+
+The [#726 synthetic acceptance](https://github.com/MRDK80/allonym/issues/726)
+found a transcription error on both a clean PNG and a PDF scan. A deliberately
+removed line in a scan also removed the corresponding value from detection.
+Review the whole source and transcript even when the OCR result is accepted.

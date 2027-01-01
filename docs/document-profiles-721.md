@@ -2,6 +2,10 @@
 
 The [#721](https://github.com/MRDK80/allonym/issues/721) baseline uses
 [8577cbc](https://github.com/MRDK80/allonym/commit/8577cbca1b79ccde186509b7c3a19bdba38e905d).
+A later [format matrix](INSTALLATION.md#document-formats) describes the profiles
+verified in [#726](https://github.com/MRDK80/allonym/issues/726), including the
+separate extraction and detection measurements. The tables and proposals below
+record the #721 baseline at the time of its audit.
 A refusal outside an accepted profile is expected. Only protected text reviewed
 by the operator may leave the device. Office files, previews, transcripts,
 manifests, paths and restored results stay local.
@@ -44,7 +48,7 @@ Tesseract and a callback simulates the review decision.
   before OCR. A high score alone cannot detect an omitted line. The reviewer
   must compare the complete page with the transcript.
 
-## Current limits and next decisions
+## Baseline limits and proposals at the time of #721
 
 Each row below describes a separate proposal for owner review before
 implementation. Keep [local TEMP](ADR-657-local-digital-pdf-temp.md),
